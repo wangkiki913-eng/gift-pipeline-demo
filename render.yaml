@@ -1,0 +1,21 @@
+# Render Blueprint：在线实时版（带后端，真实调用火山方舟）
+# API Key 不写在这里：创建服务时 Render 会提示填写 ARK_API_KEY，只保存在 Render 的环境变量里。
+services:
+  - type: web
+    name: gift-pipeline-live
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: live
+    buildCommand: pip install -r requirements.txt
+    startCommand: python platform_app/server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: ARK_API_KEY
+        sync: false
+      - key: ARK_BASE_URL
+        value: https://ark.cn-beijing.volces.com/api/v3
+      - key: ARK_VLM_MODEL
+        value: doubao-seed-2-1-lite-260915
+      - key: ARK_IMAGE_MODEL
+        value: doubao-seedream-5-5-261028

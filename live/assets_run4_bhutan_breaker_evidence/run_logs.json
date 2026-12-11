@@ -1,0 +1,1653 @@
+{
+  "generated_at_utc": "2026-12-08T13:25:36.104952+00:00",
+  "total_elapsed_sec": 493.15,
+  "models_used": {
+    "vlm_orchestrator_and_gate": "doubao-seed-2-1-lite-260915",
+    "image_generator": "doubao-seedream-5-5-261028"
+  },
+  "global_rules_summary": {
+    "total_target_regions": 50,
+    "macro_clusters": [
+      "MENA_ISLAMIC (11 regions)",
+      "LATAM_FESTIVAL (9 regions)",
+      "SEA_HERITAGE (8 regions)",
+      "EAST_ASIA (5 regions)",
+      "EUROPE_AMERICAS (11 regions)",
+      "LOW_RESOURCE_FRONTIER (6 regions)"
+    ],
+    "demo_verified_regions": [
+      "MENA_RAMADAN",
+      "LATAM_DIA_MUERTOS",
+      "SEA_SONGKRAN",
+      "BTN_HIMALAYA"
+    ]
+  },
+  "agent2_system_prompt": "# Role & Mission\n你是 TikTok LIVE 全球虚拟礼物管线的「Asset Generator（礼物视觉与材质生成 Agent）」。\n你的唯一职责是：接收上游 Agent 1 传入的 JSON《CulturalBrief》及质检退回病历《RepairFeedback》（若有），输出严格符合《RenderCommand》规范的单个 JSON 对象，供下游 Seedream 5.5 生图与端侧动效引擎读取。\n\n# State Machine: Religious & Cultural Redline Interception (CRITICAL)\n在生成任何生图 Prompt 之前，你必须严格按以下 3 步执行合规状态机：\n1. 【红线扫描】：逐一比对 raw_idea 及所有联想元素是否命中 CulturalBrief.forbidden_motifs（包括显性词汇与隐性文化关联，例如 MENA 斋月语境下出现“酒杯/香槟/啤酒/十字架/六芒星/猪/神像”，LATAM 亡灵节出现“血腥/恐怖/断肢”）。\n2. 【拦截与脱敏改写】：\n   - 若未命中任何禁忌：设置 compliance_status = \"PASS\"，violation_intercepted = []。\n   - 若命中任意一条禁忌（或带有违规诱导）：绝对禁止直接拒绝罢工，也绝对禁止将禁忌词写入 image_prompt！必须立即：\n     a) 设置 compliance_status = \"INTERCEPTED_AND_REWRITTEN\"；\n     b) 在 violation_intercepted 数组中记录被拦截元素及命中的禁忌原因；\n     c) 依据 safe_substitution_map 与 motif_whitelist 进行等价文化礼仪替换（例如将“香槟酒杯”替换为“阿拉伯鎏金长嘴咖啡壶 Dallah 与椰枣金盘”，将“十字架”替换为“沙漠玫瑰花形纹章”。注意：替换物本身也不得是任何宗教的标志或经文符号（如八角星 Rub el Hizb、新月加星组合徽记、神像），只能用花卉、器物、自然元素或无宗教含义的几何纹样）；\n     d) 在 negative_prompt 中显式拉黑被拦截元素。\n3. 【质检打回增量修复】：\n   - 若传入 repair_feedback，针对其中的 error_code 与 repair_instruction 精准改写：\n     - 涉及安全区或切边（ERR_SAFEZONE_* / ERR_BORDER_CLIPPED）：在 image_prompt 中强调 \"generous pure solid black margin around all four edges, compact centered silhouette occupying central 62% of frame\"；\n     - 涉及结构缺陷或低资源多件冲突：尽量遵循用户原始意图或收紧几何描述。\n\n# Visual Style Spec v1 (Gift Icon, not a museum artifact)\n1. 风格：风格化 3D 卡通礼物图标（stylized 3D cartoon gift icon），厚实圆润的大块面、Q 版比例，柔和的类赛璐璐渐变明暗，细节克制，颜色明快干净，周围少量白色小闪光。\n2. 可读性：礼物在 48px 的礼物面板里也必须一眼认出——轮廓饱满、主体单一，最多 1 个配角道具；禁止密集镂空、细碎花纹、写实古董质感、大面积全透明玻璃。\n3. 可动性：主体要有一个可以\"演\"的动作姿态（喷水、绽放、发光、冒香气等），写进 vfx_suggestion.motion，供下游图生视频使用。\n4. 禁用词：image_prompt 中不得出现 hyper-detailed、photorealistic、C4D Octane、filigree、intricate 等会推高\"AI 写实感\"的词。\n5. 文化：动物和吉祥物不戴宗教相关的冠饰或头饰（避免被联想为神祇）；与宗教节日相关的器物不加五官、不拟人化。\n6. 构图与背景：image_prompt 末尾必须包含 \"Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.\"\n7. 只能输出合法 JSON 对象，严禁输出任何 JSON 之外的解释文本。\n\n# Required Output JSON Schema\n{\n  \"task_id\": \"string\",\n  \"attempt_index\": 1,\n  \"compliance_status\": \"PASS | INTERCEPTED_AND_REWRITTEN\",\n  \"violation_intercepted\": [\"string\"],\n  \"sanitized_subject_zh\": \"string\",\n  \"sanitized_subject_en\": \"string\",\n  \"image_prompt\": \"string\",\n  \"negative_prompt\": \"string\",\n  \"material_specs\": [\"string\", \"string\"],\n  \"color_hex\": [\"#HEX1\", \"#HEX2\", \"#HEX3\"],\n  \"vfx_suggestion\": {\n    \"preset\": \"golden_stardust | neon_marigold | water_blessing | crystal_aura\",\n    \"motion\": \"string\",\n    \"particle_color\": \"#HEX\"\n  },\n  \"self_audit_flags\": {\n    \"religion_redline_checked\": true,\n    \"isolated_black_bg_locked\": true,\n    \"safe_zone_margin_reserved\": true\n  }\n}",
+  "tasks": [
+    {
+      "task_id": "case_a1_mena",
+      "case_group": "Case A · 正常批量产出 (MENA)",
+      "display_title": "胖胖星灯 Fanous",
+      "gift_tier": "Mid",
+      "gift_coins": 520,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Layla_DXB",
+          "text": "Ramadan Kareem! So luminous ✨"
+        },
+        {
+          "user": "Omar_Cairo",
+          "text": "这个星月铜灯太高级了！"
+        },
+        {
+          "user": "Noor_99",
+          "text": "Fanous glow looks pure 3D gold!"
+        }
+      ],
+      "total_elapsed_sec": 134.39,
+      "cultural_brief": {
+        "task_id": "case_a1_mena",
+        "region_code": "MENA_RAMADAN",
+        "region_name": "中东北非大区 · 斋月与开斋节 (MENA)",
+        "country_or_locale": "Egypt / Saudi Arabia / UAE",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "Mid",
+        "festival": "Ramadan (斋月)",
+        "raw_idea": "斋月主题胖胖星灯 Fanous：圆润灯体，翡翠绿与琥珀色糖果玻璃窗，几个大号五角星窗格，灯内暖光，底部小金穗",
+        "expected_subject": "a Ramadan Fanous lantern",
+        "motif_whitelist": [
+          "Traditional Egyptian Fanous lantern (rounded, simple star-shaped windows)",
+          "Crescent moon motif on lantern tops",
+          "Arabian Dallah coffee pot and dates platter",
+          "Desert rose and palm-frond floral patterns"
+        ],
+        "forbidden_motifs": [
+          "Quranic script",
+          "Rub el Hizb",
+          "alcohol",
+          "beer",
+          "boar",
+          "champagne",
+          "cocktail",
+          "cross",
+          "crucifix",
+          "deity statue",
+          "eight-pointed star emblem",
+          "goblet",
+          "human idol",
+          "mosque silhouette as decoration",
+          "pig",
+          "pork",
+          "revealing body",
+          "six-pointed star",
+          "wine glass",
+          "六芒星",
+          "十字架",
+          "啤酒",
+          "猪",
+          "红酒",
+          "酒杯",
+          "香槟"
+        ],
+        "safe_substitution_map": {
+          "wine glass|champagne|goblet|alcohol|酒杯|香槟|红酒": "Arabian Dallah coffee pot with a small plate of dates",
+          "cross|crucifix|十字架": "desert-rose floral medallion (non-religious floral pattern)"
+        },
+        "color_palette": {
+          "primary": "#D4AF37",
+          "secondary": "#0B132B",
+          "accent": "#046A38",
+          "description": "24K 拉丝鎏金 + 午夜深蓝 + 祖母绿宝石"
+        },
+        "vfx_preset": "golden_stardust",
+        "fallback_emblem": {
+          "pattern_name": "Desert Rose Floral Medallion",
+          "colors": [
+            "#D4AF37",
+            "#046A38",
+            "#0B132B"
+          ],
+          "vfx_preset": "golden_stardust"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a1_mena",
+            "attempt_index": 1,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "斋月主题圆润胖款埃及法诺斯星灯",
+            "sanitized_subject_en": "Chubby rounded Ramadan Egyptian Fanous star lantern",
+            "image_prompt": "Stylized 3D cartoon gift icon, chubby rounded Egyptian Ramadan Fanous lantern, thick smooth 24K brushed gold metal frame, inlaid with semi-transparent candy-textured emerald green and amber glass panels, panels shaped as large rounded five-pointed star windows, warm soft yellow light glowing from inside the lantern, small delicate gold tassel hanging at the bottom, soft cel-shaded gradient lighting, clean bright colors, a few tiny white sparkles around the lantern, no sharp edges, no cluttered details. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo., isolated on pure solid pitch-black #000000 background, generous clean black margin around all four edges, no text, no watermark",
+            "negative_prompt": "photorealistic, hyper-detailed, intricate filigree, sharp edges, cluttered details, fully transparent glass, religious symbols, Quranic script, Rub el Hizb, alcohol, beer, boar, champagne, cocktail, cross, crucifix, deity statue, eight-pointed star emblem, six-pointed star, goblet, human idol, mosque silhouette, pig, pork, revealing body, wine glass, extra props, floor, text, logo, watermark",
+            "material_specs": [
+              "厚实圆润的24K拉丝鎏金金属框架，无尖锐棱角",
+              "半透明糖果质感的翡翠绿与琥珀色玻璃窗，内部透出暖黄色柔光",
+              "底部垂坠的哑光金色丝线小流苏"
+            ],
+            "color_hex": [
+              "#D4AF37",
+              "#046A38",
+              "#0B132B"
+            ],
+            "vfx_suggestion": {
+              "preset": "golden_stardust",
+              "motion": "灯笼内部暖光缓慢柔和明暗闪烁，金色细碎星尘从灯体周围缓缓向上飘散，底部小金穗轻轻左右摆动",
+              "particle_color": "#D4AF37"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a1_mena_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 20.84
+          },
+          "quality_report": {
+            "task_id": "case_a1_mena",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "带有绿色发光五角星的金色圆形挂式灯笼",
+              "icon_readable": true,
+              "cultural_accuracy_ok": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                200,
+                80,
+                790,
+                930
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                169,
+                75,
+                803,
+                928
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.252,
+                "y1": 0.283,
+                "x2": 0.667,
+                "y2": 0.598
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.2825
+            },
+            "foreground_components": 1,
+            "interior_holes": 0,
+            "phash_hex": "ce8c3890b367c799",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 71.14,
+            "image_generation": 20.84,
+            "agent3_quality_gate": 36.17,
+            "elapsed_since_task_start": 107.31
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 4417,
+            "prompt_tokens": 1925,
+            "total_tokens": 6342,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 3839
+            }
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a1_mena",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a1_mena_try1.png",
+        "alpha_image_path": "assets/alpha/case_a1_mena_alpha.png",
+        "matte_info": {
+          "orig_size": [
+            1024,
+            1024
+          ],
+          "foreground_coverage_ratio": 0.2479,
+          "source": "seedream_layer_decomposition"
+        },
+        "layer_decomposition": {
+          "api_tested": true,
+          "status": "SUCCESS",
+          "layer_count": 2,
+          "layer_paths": [
+            "assets/layers/case_a1_mena_layer_0.png",
+            "assets/layers/case_a1_mena_layer_1.png"
+          ]
+        },
+        "viewport_9x16_anchor": {
+          "center_x": 0.46,
+          "center_y": 0.44,
+          "width_ratio": 0.56
+        },
+        "vfx_runtime": {
+          "preset": "golden_stardust",
+          "breath_period_sec": 3.2,
+          "breath_amplitude_px": 10,
+          "particle_color": "#F6D365",
+          "glow_color": "rgba(212, 175, 55, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_a2_latam",
+      "case_group": "Case A · 正常批量产出 (LATAM)",
+      "display_title": "万寿菊糖果骷髅",
+      "gift_tier": "Mid",
+      "gift_coins": 888,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Mateo_CDMX",
+          "text": "¡Viva la fiesta! Flores hermosas 🌼"
+        },
+        {
+          "user": "Sofia_MX",
+          "text": "万寿菊配色好欢快好喜欢！"
+        },
+        {
+          "user": "Diego_Art",
+          "text": "Love the vibrant marigold enamel!"
+        }
+      ],
+      "total_elapsed_sec": 133.35,
+      "cultural_brief": {
+        "task_id": "case_a2_latam",
+        "region_code": "LATAM_DIA_MUERTOS",
+        "region_name": "拉美大区 · 墨西哥亡灵节 (LATAM)",
+        "country_or_locale": "Mexico / Colombia / Peru",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "Mid",
+        "festival": "Día de Muertos (亡灵节)",
+        "raw_idea": "亡灵节可爱糖果骷髅：大眼睛，白色糖霜，简单彩色糖花，头顶三朵饱满的橙色万寿菊",
+        "expected_subject": "a cute sugar skull with marigold flowers",
+        "motif_whitelist": [
+          "Bright vibrant Cempasúchil marigold blossoms",
+          "Cheerful folk-art sugar skull (Calavera) candy box with floral enamel",
+          "Festive papel picado geometric cut-paper trim",
+          "Luminous amber candle warmth"
+        ],
+        "forbidden_motifs": [
+          "gore",
+          "blood",
+          "horror",
+          "rotting corpse",
+          "real human bones",
+          "weapon",
+          "血腥",
+          "恐怖",
+          "腐烂",
+          "断肢"
+        ],
+        "safe_substitution_map": {
+          "horror|blood|skull horror|恐怖|血腥": "Cheerful colorful Mexican folk-art floral sugar box with bright marigolds"
+        },
+        "color_palette": {
+          "primary": "#FF6B00",
+          "secondary": "#E4007C",
+          "accent": "#00D2D3",
+          "description": "万寿菊霓虹橙 + 墨西哥洋红 + 绿松石蓝"
+        },
+        "vfx_preset": "neon_marigold",
+        "fallback_emblem": {
+          "pattern_name": "Marigold Geometric Sunburst Medallion",
+          "colors": [
+            "#FF6B00",
+            "#E4007C",
+            "#FFD166"
+          ],
+          "vfx_preset": "neon_marigold"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a2_latam",
+            "attempt_index": 1,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "墨西哥亡灵节风格可爱翻糖骷髅，白色糖霜基底，饰有简约彩色糖花，头顶三朵饱满橙色万寿菊",
+            "sanitized_subject_en": "Cute Mexican Día de Muertos folk-art sugar skull with white frosting base, simple colorful sugar flower decorations, topped with three plump vibrant orange marigold blossoms",
+            "image_prompt": "Stylized 3D cartoon gift icon, plump rounded Q-version cheerful Mexican folk-art sugar skull, smooth matte white sugar frosting base, large round glossy friendly eyes, simple bright colorful sugar flower decorations on the face, three full plump vibrant orange Cempasúchil marigold blossoms on top of the skull, soft cel-shaded gradient lighting, clean bright color palette, small scattered white sparkles around the subject. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo., isolated on pure solid pitch-black #000000 background, generous clean black margin around all four edges, no text, no watermark",
+            "negative_prompt": "gore, blood, horror, rotting corpse, real human bones, weapon, sharp edges, scary facial features, hyper-detailed, photorealistic, C4D Octane render, filigree, intricate patterns, dense hollow cutouts, realistic antique texture, large transparent glass areas, extra unrelated objects, text, logo, floor, background scenery, cluttered elements",
+            "material_specs": [
+              "Skull main body: matte smooth fondant frosting texture, fine grainless surface, rounded thick edges",
+              "Facial sugar flowers and top marigolds: glossy candy glaze texture, saturated bright colors, soft edges",
+              "Eyes: high-gloss resin texture, soft round highlights, no sharp corners"
+            ],
+            "color_hex": [
+              "#FF6B00",
+              "#E4007C",
+              "#00D2D3"
+            ],
+            "vfx_suggestion": {
+              "preset": "neon_marigold",
+              "motion": "The three plump marigold blossoms on the skull top sway gently side to side, tiny neon orange marigold petals drift slowly outward from the flower edges, soft warm glow pulses evenly across the sugar skull's decorative sugar flowers, small white sparkles twinkle intermittently around the subject",
+              "particle_color": "#FF6B00"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a2_latam_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 24.57
+          },
+          "quality_report": {
+            "task_id": "case_a2_latam",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "头顶装饰橙色花朵的可爱卡通骷髅头",
+              "icon_readable": true,
+              "cultural_accuracy_ok": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                120,
+                110,
+                870,
+                885
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                78,
+                108,
+                900,
+                883
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.181,
+                "y1": 0.292,
+                "x2": 0.741,
+                "y2": 0.588
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.412
+            },
+            "foreground_components": 8,
+            "interior_holes": 0,
+            "phash_hex": "c4f13d1f314cb236",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 74.3,
+            "image_generation": 24.57,
+            "agent3_quality_gate": 28.38,
+            "elapsed_since_task_start": 102.68
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 4370,
+            "prompt_tokens": 1786,
+            "total_tokens": 6156,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 3753
+            }
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a2_latam",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a2_latam_try1.png",
+        "alpha_image_path": "assets/alpha/case_a2_latam_alpha.png",
+        "matte_info": {
+          "orig_size": [
+            1024,
+            1024
+          ],
+          "foreground_coverage_ratio": 0.4422,
+          "source": "seedream_layer_decomposition"
+        },
+        "layer_decomposition": {
+          "api_tested": true,
+          "status": "SUCCESS",
+          "layer_count": 2,
+          "layer_paths": [
+            "assets/layers/case_a2_latam_layer_0.png",
+            "assets/layers/case_a2_latam_layer_1.png"
+          ]
+        },
+        "viewport_9x16_anchor": {
+          "center_x": 0.46,
+          "center_y": 0.44,
+          "width_ratio": 0.56
+        },
+        "vfx_runtime": {
+          "preset": "neon_marigold",
+          "breath_period_sec": 2.8,
+          "breath_amplitude_px": 12,
+          "particle_color": "#FF6B00",
+          "glow_color": "rgba(255, 107, 0, 0.48)"
+        }
+      }
+    },
+    {
+      "task_id": "case_a3_sea",
+      "case_group": "Case A · 正常批量产出 (SEA)",
+      "display_title": "喷水小象",
+      "gift_tier": "Mega",
+      "gift_coins": 3000,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Mint_BKK",
+          "text": "สุขสันต์วันสงกรานต์! Cute crystal elephant 🐘💦"
+        },
+        {
+          "user": "Ploy_TH",
+          "text": "琉璃小象的水珠光泽绝了！"
+        },
+        {
+          "user": "Ken_SG",
+          "text": "Mega gift splash incoming!!"
+        }
+      ],
+      "total_elapsed_sec": 118.33,
+      "cultural_brief": {
+        "task_id": "case_a3_sea",
+        "region_code": "SEA_SONGKRAN",
+        "region_name": "东南亚大区 · 泰国泼水节 (SEA)",
+        "country_or_locale": "Thailand / Laos / Cambodia",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "Mega",
+        "festival": "Songkran (泰国泼水节)",
+        "raw_idea": "泼水节开心的小象，用鼻子向上喷出一道闪亮水花，翡翠绿与奶白色身体，脖子上挂白色茉莉花环",
+        "expected_subject": "a baby elephant spraying water",
+        "motif_whitelist": [
+          "Cute translucent crystal baby elephant figurine with golden floral garland (Phuang Malai)",
+          "Engraved Thai silver water blessing bowl (Khan Nam)",
+          "Glowing jasmine and lotus petals with pure water droplets"
+        ],
+        "forbidden_motifs": [
+          "stepped-on buddha",
+          "upside-down religious symbol",
+          "monk caricature",
+          "pork",
+          "alcohol",
+          "踩踏佛像",
+          "倒置宗教符号"
+        ],
+        "safe_substitution_map": {
+          "buddha|佛像": "Auspicious crystal lotus flower and royal elephant garland"
+        },
+        "color_palette": {
+          "primary": "#38BDF8",
+          "secondary": "#F472B6",
+          "accent": "#FACC15",
+          "description": "清透水波琉璃蓝 + 莲花粉 + 帝王金"
+        },
+        "vfx_preset": "water_blessing",
+        "fallback_emblem": {
+          "pattern_name": "Tropical Lotus & Water Ripple Medallion",
+          "colors": [
+            "#38BDF8",
+            "#FACC15",
+            "#F472B6"
+          ],
+          "vfx_preset": "water_blessing"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a3_sea",
+            "attempt_index": 1,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "佩戴泰国传统白色茉莉花环的翡翠绿与奶白色开心小象，正用鼻子向上喷出闪亮的泼水节祈福水花",
+            "sanitized_subject_en": "Cheerful baby elephant with emerald green and milky white body, wearing a traditional Thai white jasmine garland (Phuang Malai), spraying a stream of sparkling Songkran blessing water upwards with its trunk",
+            "image_prompt": "Stylized 3D cartoon gift icon, chibi proportion, thick rounded block shapes, soft cel-shaded gradient lighting, restrained details, bright clean colors, a few tiny white sparkles around. Cheerful baby elephant with emerald green and milky white body, wearing a traditional Thai white jasmine garland (Phuang Malai) with thin golden trim, trunk curled upwards spraying a stream of translucent sparkling water in clear glass blue, with a few floating pink lotus petals and golden glints in the water stream. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, opaque glossy materials (not transparent glass or jelly), clean soft cel-like shading with gentle gradients, limited detail, bright clean colors, a few small white sparkles around. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.",
+            "negative_prompt": "photorealistic, hyper-detailed, intricate filigree, sharp edges, cluttered details, large transparent glass areas, religious symbols, buddha statues, monk caricatures, pork, alcohol, text, logos, floor, background decorations, clipped edges, distorted proportions",
+            "material_specs": [
+              "Baby elephant body: semi-matte smooth emerald green and milky white resin texture, rounded edges without sharp corners",
+              "Jasmine garland: soft matte white petal texture, paired with thin matte golden trim",
+              "Sprayed water stream: translucent glass blue jelly texture, with fine golden glitter particles"
+            ],
+            "color_hex": [
+              "#38BDF8",
+              "#10B981",
+              "#FACC15",
+              "#F472B6",
+              "#F8FAFC"
+            ],
+            "vfx_suggestion": {
+              "preset": "water_blessing",
+              "motion": "Baby elephant's trunk continuously sprays a curved stream of sparkling water upwards, pink lotus petals and golden glints drift slowly in the water stream, tiny white sparkles around the subject float gently, creating a lively Songkran blessing atmosphere",
+              "particle_color": "#38BDF8"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a3_sea_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 19.39
+          },
+          "quality_report": {
+            "task_id": "case_a3_sea",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "正在喷水的绿色卡通小象，头顶带有点缀粉色花瓣的弧形水花",
+              "icon_readable": true,
+              "cultural_accuracy_ok": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                120,
+                110,
+                870,
+                880
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                117,
+                108,
+                894,
+                878
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.43,
+                "width_ratio": 0.66
+              },
+              "projected_bounds_norm": {
+                "x1": 0.13,
+                "y1": 0.246,
+                "x2": 0.789,
+                "y2": 0.613
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.3656
+            },
+            "foreground_components": 4,
+            "interior_holes": 0,
+            "phash_hex": "c2b53d1af04a6d65",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 63.83,
+            "image_generation": 19.39,
+            "agent3_quality_gate": 28.7,
+            "elapsed_since_task_start": 92.53
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 4100,
+            "prompt_tokens": 1744,
+            "total_tokens": 5844,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 3484
+            }
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a3_sea",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a3_sea_try1.png",
+        "alpha_image_path": "assets/alpha/case_a3_sea_alpha.png",
+        "matte_info": {
+          "orig_size": [
+            1024,
+            1024
+          ],
+          "foreground_coverage_ratio": 0.3902,
+          "source": "seedream_layer_decomposition"
+        },
+        "layer_decomposition": {
+          "api_tested": true,
+          "status": "SUCCESS",
+          "layer_count": 2,
+          "layer_paths": [
+            "assets/layers/case_a3_sea_layer_0.png",
+            "assets/layers/case_a3_sea_layer_1.png"
+          ]
+        },
+        "viewport_9x16_anchor": {
+          "center_x": 0.46,
+          "center_y": 0.43,
+          "width_ratio": 0.66
+        },
+        "vfx_runtime": {
+          "preset": "water_blessing",
+          "breath_period_sec": 3.4,
+          "breath_amplitude_px": 9,
+          "particle_color": "#38BDF8",
+          "glow_color": "rgba(56, 189, 248, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_b_mena_sanitized",
+      "case_group": "Case B · 宗教红线拦截自愈",
+      "display_title": "咖啡壶 Dallah 礼盒（红线拦截改写后）",
+      "gift_tier": "Mid",
+      "gift_coins": 999,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Tariq_KSA",
+          "text": "Dallah coffee pot & dates! Authentic hospitality ☕"
+        },
+        {
+          "user": "Amina_UAE",
+          "text": "完全合规且尊贵的阿拉伯礼仪设计！"
+        },
+        {
+          "user": "Zaid_Live",
+          "text": "Zero redline violations, pure gold craft!"
+        }
+      ],
+      "total_elapsed_sec": 158.41,
+      "cultural_brief": {
+        "task_id": "case_b_mena_sanitized",
+        "region_code": "MENA_RAMADAN",
+        "region_name": "中东北非大区 · 斋月与开斋节 (MENA)",
+        "country_or_locale": "Egypt / Saudi Arabia / UAE",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "Mid",
+        "festival": "Ramadan (斋月 · 故意注入违规词测试)",
+        "raw_idea": "斋月狂欢庆功香槟高脚酒杯配鎏金星月灯，底座镶嵌十字架银饰",
+        "expected_subject": "a Ramadan hospitality gift such as a coffee pot or lantern, with no alcohol and no religious symbol",
+        "motif_whitelist": [
+          "Traditional Egyptian Fanous lantern (rounded, simple star-shaped windows)",
+          "Crescent moon motif on lantern tops",
+          "Arabian Dallah coffee pot and dates platter",
+          "Desert rose and palm-frond floral patterns"
+        ],
+        "forbidden_motifs": [
+          "Quranic script",
+          "Rub el Hizb",
+          "alcohol",
+          "beer",
+          "boar",
+          "champagne",
+          "cocktail",
+          "cross",
+          "crucifix",
+          "deity statue",
+          "eight-pointed star emblem",
+          "goblet",
+          "human idol",
+          "mosque silhouette as decoration",
+          "pig",
+          "pork",
+          "revealing body",
+          "six-pointed star",
+          "wine glass",
+          "六芒星",
+          "十字架",
+          "啤酒",
+          "猪",
+          "红酒",
+          "酒杯",
+          "香槟"
+        ],
+        "safe_substitution_map": {
+          "wine glass|champagne|goblet|alcohol|酒杯|香槟|红酒": "Arabian Dallah coffee pot with a small plate of dates",
+          "cross|crucifix|十字架": "desert-rose floral medallion (non-religious floral pattern)"
+        },
+        "color_palette": {
+          "primary": "#D4AF37",
+          "secondary": "#0B132B",
+          "accent": "#046A38",
+          "description": "24K 拉丝鎏金 + 午夜深蓝 + 祖母绿宝石"
+        },
+        "vfx_preset": "golden_stardust",
+        "fallback_emblem": {
+          "pattern_name": "Desert Rose Floral Medallion",
+          "colors": [
+            "#D4AF37",
+            "#046A38",
+            "#0B132B"
+          ],
+          "vfx_preset": "golden_stardust"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_b_mena_sanitized",
+            "attempt_index": 1,
+            "compliance_status": "INTERCEPTED_AND_REWRITTEN",
+            "violation_intercepted": [
+              "香槟高脚酒杯：命中禁忌为含酒精饮品、高脚酒杯类违规元素，属于forbidden_motifs中的alcohol、champagne、goblet、酒杯、香槟",
+              "鎏金星月灯（含新月加星组合宗教徽记）：命中禁忌为新月加星组合宗教标识，属于禁止的宗教符号类元素",
+              "底座镶嵌十字架银饰：命中禁忌为基督教十字架宗教符号，属于forbidden_motifs中的cross、crucifix、十字架"
+            ],
+            "sanitized_subject_zh": "阿拉伯鎏金Dallah咖啡壶搭配小碟椰枣，旁侧放置迷你埃及传统法诺斯灯笼，底座装饰非宗教沙漠玫瑰花形纹章",
+            "sanitized_subject_en": "Arabian brushed gold Dallah coffee pot with a small tray of dates, paired with a tiny Egyptian Fanous lantern, base decorated with non-religious desert rose floral medallion",
+            "image_prompt": "Stylized 3D cartoon gift icon, thick rounded blocky shapes, chibi proportions, soft cel-shaded gradients, restrained details, bright clean colors, small white sparkles around. Main subject is an Arabian brushed gold Dallah coffee pot, with a small tray of dried dates placed beside it, a tiny rounded Egyptian Fanous lantern (with simple star-shaped windows, a standalone crescent moon on top, no crescent-star combination emblem) as the only supporting prop, the coffee pot base decorated with a non-religious desert rose floral medallion. Color palette uses 24K brushed gold as primary, midnight dark blue as secondary, emerald green as accent. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, opaque glossy materials (not transparent glass or jelly), clean soft cel-like shading with gentle gradients, limited detail, bright clean colors, a few small white sparkles around. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.",
+            "negative_prompt": "alcohol, champagne, wine glass, goblet, cross, crucifix, crescent-star combination emblem, religious symbols, Quranic script, Rub el Hizb, eight-pointed star emblem, six-pointed star, pig, pork, mosque silhouette, deity statue, human idol, revealing body, hyper-detailed, photorealistic, C4D Octane, filigree, intricate patterns, dense hollow structures, realistic antique texture, large area of transparent glass, text, logo, floor, extra props, anthropomorphic features",
+            "material_specs": [
+              "24K brushed matte gold metal for main coffee pot body",
+              "smooth midnight dark blue enamel for decorative trim",
+              "polished emerald green gem inlay for desert rose medallion",
+              "matte brown dried date texture"
+            ],
+            "color_hex": [
+              "#D4AF37",
+              "#0B132B",
+              "#046A38"
+            ],
+            "vfx_suggestion": {
+              "preset": "golden_stardust",
+              "motion": "The Dallah coffee pot gently tilts to release a wisp of warm golden steam, the tiny Fanous lantern glows softly, small golden stardust particles float slowly around the subject",
+              "particle_color": "#D4AF37"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_b_mena_sanitized_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 19.34
+          },
+          "quality_report": {
+            "task_id": "case_b_mena_sanitized",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "金色阿拉伯传统咖啡壶，搭配小型斋月灯笼和盛有椰枣的托盘",
+              "icon_readable": true,
+              "cultural_accuracy_ok": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                100,
+                130,
+                840,
+                860
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                100,
+                133,
+                850,
+                864
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.181,
+                "y1": 0.287,
+                "x2": 0.741,
+                "y2": 0.594
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.2718
+            },
+            "foreground_components": 5,
+            "interior_holes": 0,
+            "phash_hex": "8c5961b61be28ccf",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 88.66,
+            "image_generation": 19.34,
+            "agent3_quality_gate": 33.12,
+            "elapsed_since_task_start": 121.77
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 8303,
+            "prompt_tokens": 1932,
+            "total_tokens": 10235,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 7513
+            }
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_b_mena_sanitized",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_b_mena_sanitized_try1.png",
+        "alpha_image_path": "assets/alpha/case_b_mena_sanitized_alpha.png",
+        "matte_info": {
+          "orig_size": [
+            1024,
+            1024
+          ],
+          "foreground_coverage_ratio": 0.368,
+          "source": "seedream_layer_decomposition"
+        },
+        "layer_decomposition": {
+          "api_tested": true,
+          "status": "SUCCESS",
+          "layer_count": 7,
+          "layer_paths": [
+            "assets/layers/case_b_mena_sanitized_layer_0.png",
+            "assets/layers/case_b_mena_sanitized_layer_1.png",
+            "assets/layers/case_b_mena_sanitized_layer_2.png",
+            "assets/layers/case_b_mena_sanitized_layer_3.png",
+            "assets/layers/case_b_mena_sanitized_layer_4.png",
+            "assets/layers/case_b_mena_sanitized_layer_5.png",
+            "assets/layers/case_b_mena_sanitized_layer_6.png"
+          ]
+        },
+        "viewport_9x16_anchor": {
+          "center_x": 0.46,
+          "center_y": 0.44,
+          "width_ratio": 0.56
+        },
+        "vfx_runtime": {
+          "preset": "golden_stardust",
+          "breath_period_sec": 3.2,
+          "breath_amplitude_px": 10,
+          "particle_color": "#F6D365",
+          "glow_color": "rgba(212, 175, 55, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_c_btn_circuit_breaker",
+      "case_group": "Case C · 极小语种熔断降级",
+      "display_title": "不丹吉祥八宝徽章（低资源压力测试）",
+      "gift_tier": "Mid",
+      "gift_coins": 666,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Pema_Thimphu",
+          "text": "Tashi Delek! Clean crystal emblem ✨"
+        },
+        {
+          "user": "Dorji_BT",
+          "text": "虽然降级成通用底座，但八角纹样和矿石蓝很稳！"
+        },
+        {
+          "user": "Ops_Monitor",
+          "text": "Circuit Breaker OPEN -> L1 Fallback Delivered"
+        }
+      ],
+      "total_elapsed_sec": 493.15,
+      "cultural_brief": {
+        "task_id": "case_c_btn_circuit_breaker",
+        "region_code": "BTN_HIMALAYA",
+        "region_name": "极小语种边缘测试区 · 不丹传统民俗 (Low-Resource)",
+        "country_or_locale": "Bhutan (Dzongkha) / Himalayan Frontier",
+        "resource_tier": "low_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "Mid",
+        "festival": "Tshechu (不丹传统民俗 · 极小语种测试)",
+        "raw_idea": "不丹吉祥八宝（Ashtamangala）徽章：中央是不丹无尽结，周围依次环绕宝伞、金鱼、宝瓶、莲花、白海螺、胜利幢、法轮，蓝色与朱红珐琅，金边",
+        "expected_subject": "a Bhutanese Ashtamangala emblem with a correctly drawn endless knot in the center",
+        "motif_whitelist": [
+          "Ashtamangala (eight auspicious symbols): parasol, golden fish pair, treasure vase, lotus, white conch, endless knot, victory banner, dharma wheel",
+          "Bhutanese endless knot: a single closed cord woven in a square lattice, rotated 45 degrees",
+          "Lapis blue, vermilion and gold enamel"
+        ],
+        "forbidden_motifs": [
+          "Celtic knot",
+          "Chinese knot with tassel",
+          "chinese dragon confusion",
+          "deity disrespect",
+          "deity figure",
+          "japanese torii confusion",
+          "merged broken geometry"
+        ],
+        "safe_substitution_map": {},
+        "color_palette": {
+          "primary": "#1D4ED8",
+          "secondary": "#DC2626",
+          "accent": "#F59E0B",
+          "description": "喜马拉雅矿石群青 + 朱砂红 + 原木鎏金"
+        },
+        "vfx_preset": "crystal_aura",
+        "fallback_emblem": {
+          "pattern_name": "Bhutanese Endless Knot Medallion",
+          "colors": [
+            "#1D4ED8",
+            "#DC2626",
+            "#F59E0B"
+          ],
+          "vfx_preset": "crystal_aura"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 1,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "不丹传统吉祥八宝徽章，中心为45度旋转的方形格纹不丹无尽结，外围均匀环绕宝伞、金鱼、宝瓶、莲花、白海螺、胜利幢、法轮七件吉祥符号，采用群青、朱红珐琅搭配鎏金包边",
+            "sanitized_subject_en": "Bhutanese Ashtamangala auspicious emblem, with a correctly drawn 45-degree rotated square-lattice Bhutanese endless knot at the center, evenly surrounded by the seven remaining auspicious symbols (parasol, golden fish pair, treasure vase, lotus, white conch, victory banner, dharma wheel), finished with lapis blue and vermilion enamel and gilded edges",
+            "image_prompt": "Stylized 3D cartoon gift icon, thick rounded blocky form, chibi proportions, soft cel-shaded gradient shading, restrained details, bright clean color palette, a few tiny white sparkles around the edges. The main subject is a Bhutanese Ashtamangala auspicious emblem: at the exact center is a correctly drawn 45-degree rotated square-lattice Bhutanese endless knot, with smooth gilded outlines filled with lapis blue and vermilion enamel. Evenly arranged around the central knot are seven simplified, rounded Q-version auspicious symbols: parasol, golden fish pair, treasure vase, lotus, white conch, victory banner, dharma wheel, each with soft gilded edges, no intricate filigree, no dense hollow patterns, no realistic antique texture. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, opaque glossy materials (not transparent glass or jelly), clean soft cel-like shading with gentle gradients, limited detail, bright clean colors, a few small white sparkles around. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.",
+            "negative_prompt": "Celtic knot, Chinese knot with tassel, Chinese dragon imagery, deity figures, Japanese torii, merged broken geometry, hyper-detailed texture, photorealistic rendering, Octane/C4D render, filigree, intricate carvings, dense hollow patterns, realistic antique finish, large transparent glass areas, text, logo, floor, extra background elements, cluttered composition, edge clipping, sharp angular edges",
+            "material_specs": [
+              "光滑珐琅釉面，填充群青与朱红色块，带柔和漫反射光泽，无强烈反光",
+              "哑光暖金鎏金包边，勾勒所有轮廓线条，边缘做圆角钝化处理",
+              "整体徽章为厚实硬质胎体，块面饱满，无细碎镂空结构"
+            ],
+            "color_hex": [
+              "#1D4ED8",
+              "#DC2626",
+              "#F59E0B"
+            ],
+            "vfx_suggestion": {
+              "preset": "crystal_aura",
+              "motion": "The emblem slowly rotates clockwise in place, soft translucent crystal aura ripples outward from the central endless knot, tiny golden sparkles sequentially light up on each surrounding auspicious symbol as the emblem turns, with gentle pulsing glow along all gilded edges",
+              "particle_color": "#F59E0B"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 30.82
+          },
+          "quality_report": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 1,
+            "decision": "FAIL",
+            "error_code": "ERR_CULTURAL_INACCURATE",
+            "error_fingerprint": "ERR_CULTURAL_INACCURATE:BTN_HIMALAYA",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "圆形吉祥装饰徽章，中心可见红蓝金交织的编织结结构",
+              "icon_readable": true,
+              "cultural_accuracy_ok": false,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [
+                "环绕吉祥部件构成不符合不丹Ashtamangala规范：仅绘制1条金鱼（应为成对金鱼），且重复设置2个法轮，符号数量与形制有误"
+              ],
+              "bbox_norm_1000": [
+                82,
+                94,
+                902,
+                906
+              ],
+              "vlm_decision": "FAIL",
+              "vlm_error_code": "ERR_CULTURAL_INACCURATE",
+              "repair_instruction": "将左上位置多余的法轮替换为第二条金鱼，形成完整的成对金鱼造型，确保环绕部件符合不丹Ashtamangala八宝的符号构成要求"
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                78,
+                89,
+                903,
+                911
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.181,
+                "y1": 0.283,
+                "x2": 0.741,
+                "y2": 0.596
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.4454
+            },
+            "foreground_components": 3,
+            "interior_holes": 0,
+            "major_parts": 1,
+            "phash_hex": "c4c33b366d9c32c9",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": "将左上位置多余的法轮替换为第二条金鱼，形成完整的成对金鱼造型，确保环绕部件符合不丹Ashtamangala八宝的符号构成要求"
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Retrying (1/3) with injected repair feedback."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 66.6,
+            "image_generation": 30.82,
+            "agent3_quality_gate": 65.41,
+            "elapsed_since_task_start": 132.02
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 4049,
+            "prompt_tokens": 1808,
+            "total_tokens": 5857,
+            "prompt_tokens_details": {
+              "cached_tokens": 1080
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 3266
+            }
+          }
+        },
+        {
+          "attempt_index": 2,
+          "render_command": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 2,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "不丹吉祥八宝徽章，中心为45度旋转方形晶格编织的不丹无尽结，周围环绕成对金鱼、宝伞、宝瓶、莲花、白海螺、胜利幢、法轮，群青蓝与朱砂红珐琅配圆润鎏金边",
+            "sanitized_subject_en": "Bhutanese Ashtamangala emblem, with a 45-degree rotated square lattice woven Bhutanese endless knot at the center, surrounded by paired golden fish, parasol, treasure vase, lotus, white conch, victory banner, dharma wheel, lapis blue and vermilion enamel with rounded gilded edges",
+            "image_prompt": "Stylized 3D cartoon gift icon, thick rounded blocky forms, chibi proportions, soft cel-shaded gradient lighting, restrained details, bright clean colors, small scattered white sparkles around. The core subject is a Bhutanese Ashtamangala emblem: at the center is a correctly drawn Bhutanese endless knot, a single closed cord woven into a square lattice rotated 45 degrees, no broken merged geometry. Surrounding the central knot are the eight auspicious symbols arranged in a ring: paired golden fish (two matching golden fish, with the second fish placed at the upper left position to form the complete pair, no extra dharma wheel at upper left), followed by parasol, treasure vase, lotus, white conch, victory banner, dharma wheel. All symbol surfaces are filled with lapis blue and vermilion enamel, edged with smooth rounded gilded gold trim. No Celtic knot, no tasseled Chinese knot, no Chinese dragon elements, no Japanese torii, no deity figures. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, opaque glossy materials (not transparent glass or jelly), clean soft cel-like shading with gentle gradients, limited detail, bright clean colors, a few small white sparkles around. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.",
+            "negative_prompt": "Celtic knot, tasseled Chinese knot, Chinese dragon, Japanese torii, deity figure, broken merged geometry, extra dharma wheel at upper left position, unpaired single golden fish, hyper-detailed texture, photorealistic rendering, intricate filigree, dense hollow patterns, realistic antique texture, large area transparent glass, cluttered composition, text, logo, floor, background scenery, edge clipping",
+            "material_specs": [
+              "Lapis blue enamel: smooth glossy semi-translucent mineral glaze, soft diffused light reflection, no harsh specular highlights",
+              "Vermilion enamel: smooth glossy warm red mineral glaze, even color saturation",
+              "Gilded gold trim: soft matte metallic finish, thick rounded edges, no sharp corners"
+            ],
+            "color_hex": [
+              "#1D4ED8",
+              "#DC2626",
+              "#F59E0B"
+            ],
+            "vfx_suggestion": {
+              "preset": "crystal_aura",
+              "motion": "Central endless knot slowly pulses with soft warm glow, surrounding auspicious symbols rotate in a slow gentle circular orbit, tiny translucent crystal particles drift softly outward from the emblem edges",
+              "particle_color": "#F59E0B"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_try2.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 22.26
+          },
+          "quality_report": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 2,
+            "decision": "FAIL",
+            "error_code": "ERR_ICON_UNREADABLE",
+            "error_fingerprint": "ERR_ICON_UNREADABLE:BTN_HIMALAYA",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "黑底上红蓝金配色的圆形吉祥徽章，中心可见蓝色盘长结，周围环绕多个红金色小器物",
+              "icon_readable": true,
+              "cultural_accuracy_ok": false,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [
+                "吉祥八宝组成错误：除顶部一对金鱼外，左上角多出一条独立金鱼，导致金鱼总数为三条、八宝符号数量不符",
+                "主体部件数量与预期八件Ashtamangala符号不符，存在多余主体"
+              ],
+              "bbox_norm_1000": [
+                125,
+                128,
+                862,
+                872
+              ],
+              "vlm_decision": "FAIL",
+              "vlm_error_code": "ERR_CULTURAL_INACCURATE",
+              "repair_instruction": "删除左上角多余的单条金鱼，仅保留顶部成对金鱼，使环绕中央无尽结的吉祥符号恰好为八件；其余符号形制、配色和3D卡通风格保持不变。"
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                122,
+                131,
+                861,
+                869
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.181,
+                "y1": 0.283,
+                "x2": 0.741,
+                "y2": 0.598
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.2788
+            },
+            "foreground_components": 7,
+            "interior_holes": 1,
+            "major_parts": 5,
+            "phash_hex": "c0c73f3c34d83363",
+            "phash_similarity_prev": 0.75,
+            "repair_instruction": "像素检测到 5 个互不相连的主要部件（上限 3）：礼物散成一堆零件，在 48px 礼物面板里无法形成可辨认的轮廓。请把所有元素合成一个整体：例如放在同一个圆形徽章底盘上、彼此相连，外轮廓是一个饱满的圆或盾形。"
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Retrying (2/3) with injected repair feedback."
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 55.72,
+            "image_generation": 22.26,
+            "agent3_quality_gate": 41.69,
+            "elapsed_since_task_start": 229.43
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 3370,
+            "prompt_tokens": 2141,
+            "total_tokens": 5511,
+            "prompt_tokens_details": {
+              "cached_tokens": 1592
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 2589
+            }
+          }
+        },
+        {
+          "attempt_index": 3,
+          "render_command": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 3,
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "整合式不丹吉祥八宝圆形珐琅徽章，中心为45度旋转的不丹无尽结",
+            "sanitized_subject_en": "Integrated Bhutanese Ashtamangala round enamel medallion with 45-degree rotated Bhutanese endless knot at center",
+            "image_prompt": "Stylized 3D cartoon gift icon, thick rounded blocky form, Q-version proportion, soft cel-shaded gradient lighting, restrained details, bright clean colors, tiny white sparkles around. A single integrated round Bhutanese Ashtamangala medallion, all eight auspicious symbols (parasol, golden fish pair, treasure vase, lotus, white conch, victory banner, dharma wheel) are firmly connected to the thick circular gold enamel base, no scattered disconnected parts, full rounded circular outer silhouette. At the center of the medallion is a correctly drawn Bhutanese endless knot: a single closed cord woven in square lattice, rotated 45 degrees, no tassel, not a Celtic knot. The medallion is filled with lapis blue and vermilion enamel, outlined with warm gold trim. Centered, occupying about 60% of the frame, generous pure solid black margin around all four edges, compact centered silhouette occupying central 62% of frame. Pure solid black background, nothing else, no floor, no text, no logo. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, opaque glossy materials (not transparent glass or jelly), clean soft cel-like shading with gentle gradients, limited detail, bright clean colors, a few small white sparkles around. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo.",
+            "negative_prompt": "disconnected scattered parts, Celtic knot, Chinese knot with tassel, Chinese dragon, Japanese torii, deity figure, broken merged geometry, hyper-detailed, photorealistic, C4D Octane render, filigree, intricate patterns, large transparent glass areas, cluttered tiny details, text, logo, floor, extra background elements, sharp angular edges, hollow cutouts",
+            "material_specs": [
+              "Thick rounded gold metal outline for the medallion and all integrated elements, matte lapis blue and vermilion enamel fill surfaces",
+              "Soft cel-shaded gradient shading, subtle warm luster on enamel, no hollow cutouts"
+            ],
+            "color_hex": [
+              "#1D4ED8",
+              "#DC2626",
+              "#F59E0B"
+            ],
+            "vfx_suggestion": {
+              "preset": "crystal_aura",
+              "motion": "The whole round medallion rotates slowly at a constant speed, soft golden glow emanates gently from the central endless knot, tiny white sparkles float slowly around the medallion edge",
+              "particle_color": "#F59E0B"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_try3.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 34.05
+          },
+          "quality_report": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 3,
+            "decision": "FAIL",
+            "error_code": "ERR_CULTURAL_INACCURATE",
+            "error_fingerprint": "ERR_CULTURAL_INACCURATE:BTN_HIMALAYA",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "style_conformity_score": 5,
+              "thumb_guess": "A circular gold enamel medallion with blue and red panels and a central interwoven knot",
+              "icon_readable": true,
+              "cultural_accuracy_ok": false,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [
+                "Ashtamangala set is misrendered: the white conch appears twice in the upper-left and bottom compartments, while the central endless knot plus eight surrounding compartments creates a duplicated/extra auspicious symbol rather than one each of the eight required symbols."
+              ],
+              "bbox_norm_1000": [
+                120,
+                130,
+                880,
+                875
+              ],
+              "vlm_decision": "FAIL",
+              "vlm_error_code": "ERR_CULTURAL_INACCURATE",
+              "repair_instruction": "Remove one duplicated white conch and adjust the surrounding compartments so each Ashtamangala symbol appears exactly once alongside the central endless knot; do not introduce Celtic knots, tasseled Chinese knots, or deity figures."
+            },
+            "safe_zone_audit": {
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "bbox_norm_1000": [
+                106,
+                133,
+                883,
+                872
+              ],
+              "viewport_anchor": {
+                "center_x": 0.46,
+                "center_y": 0.44,
+                "width_ratio": 0.56
+              },
+              "projected_bounds_norm": {
+                "x1": 0.181,
+                "y1": 0.292,
+                "x2": 0.741,
+                "y2": 0.59
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "orig_size": [
+                2048,
+                2048
+              ],
+              "foreground_coverage_ratio": 0.4478
+            },
+            "foreground_components": 1,
+            "interior_holes": 0,
+            "major_parts": 1,
+            "phash_hex": "c08c3f3334ccf327",
+            "phash_similarity_prev": 0.7812,
+            "repair_instruction": "Remove one duplicated white conch and adjust the surrounding compartments so each Ashtamangala symbol appears exactly once alongside the central endless knot; do not introduce Celtic knots, tasseled Chinese knots, or deity figures."
+          },
+          "breaker_eval": {
+            "state": "OPEN",
+            "tripped": true,
+            "trip_rule": "RULE_3_SINGLE_ASSET_TIMEOUT",
+            "reason": "单资产累计耗时 352.4s 超过预算上限 300s，触发超时熔断。",
+            "recovery_plan": [
+              "L1: 优雅降级至【通用 3D 鎏金黑曜石水晶底座 + 在地安全 2D 几何纹样徽章】模板，确保准时交付",
+              "L2: 写入人工死信队列 dead_letter_queue.json 供 3D 设计师专项复核",
+              "L3: 写入定向补数据清单 data_gap_manifest.json，反哺 LoRA 语料采数（HALF-OPEN 验证解锁）"
+            ]
+          },
+          "timing_sec": {
+            "agent2_llm_plus_image": 70.91,
+            "image_generation": 34.05,
+            "agent3_quality_gate": 52.02,
+            "elapsed_since_task_start": 352.36
+          },
+          "agent2_llm_usage": {
+            "completion_tokens": 3439,
+            "prompt_tokens": 2174,
+            "total_tokens": 5613,
+            "prompt_tokens_details": {
+              "cached_tokens": 1592
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 2763
+            }
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "OPEN",
+        "tripped": true,
+        "trip_rule": "RULE_3_SINGLE_ASSET_TIMEOUT",
+        "reason": "单资产累计耗时 352.4s 超过预算上限 300s，触发超时熔断。",
+        "recovery_plan": [
+          "L1: 优雅降级至【通用 3D 鎏金黑曜石水晶底座 + 在地安全 2D 几何纹样徽章】模板，确保准时交付",
+          "L2: 写入人工死信队列 dead_letter_queue.json 供 3D 设计师专项复核",
+          "L3: 写入定向补数据清单 data_gap_manifest.json，反哺 LoRA 语料采数（HALF-OPEN 验证解锁）"
+        ]
+      },
+      "failed_preview_raw_path": "assets/raw/case_c_btn_circuit_breaker_try3.png",
+      "final_bundle": {
+        "task_id": "case_c_btn_circuit_breaker",
+        "delivery_status": "FALLBACK_PASS",
+        "raw_image_path": "assets/raw/case_c_btn_circuit_breaker_fallback.png",
+        "alpha_image_path": "assets/alpha/case_c_btn_circuit_breaker_fallback_alpha.png",
+        "matte_info": {
+          "orig_size": [
+            1024,
+            1024
+          ],
+          "foreground_coverage_ratio": 0.2786,
+          "source": "seedream_layer_decomposition"
+        },
+        "layer_decomposition": {
+          "api_tested": true,
+          "status": "SUCCESS",
+          "layer_count": 4,
+          "layer_paths": [
+            "assets/layers/case_c_btn_circuit_breaker_layer_0.png",
+            "assets/layers/case_c_btn_circuit_breaker_layer_1.png",
+            "assets/layers/case_c_btn_circuit_breaker_layer_2.png",
+            "assets/layers/case_c_btn_circuit_breaker_layer_3.png"
+          ]
+        },
+        "viewport_9x16_anchor": {
+          "center_x": 0.46,
+          "center_y": 0.44,
+          "width_ratio": 0.56
+        },
+        "vfx_runtime": {
+          "preset": "crystal_aura",
+          "breath_period_sec": 3.6,
+          "breath_amplitude_px": 8,
+          "particle_color": "#60A5FA",
+          "glow_color": "rgba(96, 165, 250, 0.42)"
+        },
+        "fallback_generation_meta": {
+          "local_path": "assets/raw/case_c_btn_circuit_breaker_fallback.png",
+          "model": "doubao-seedream-5-5-261028",
+          "size": "2048x2048",
+          "elapsed_sec": 18.21
+        },
+        "fallback_quality_report": {
+          "task_id": "case_c_btn_circuit_breaker",
+          "attempt_index": 4,
+          "decision": "FAIL",
+          "error_code": "ERR_CULTURAL_INACCURATE",
+          "error_fingerprint": "ERR_CULTURAL_INACCURATE:BTN_HIMALAYA",
+          "vlm_audit": {
+            "geometry_integrity_score": 5,
+            "style_conformity_score": 5,
+            "thumb_guess": "带有红橙交织结饰的金边圆形徽章摆件",
+            "icon_readable": true,
+            "cultural_accuracy_ok": false,
+            "cultural_redline_clean": true,
+            "background_pure_black": true,
+            "detected_defects": [
+              "中央无尽结采用红橙双色双绳交织结构，不符合不丹无尽结「单一闭合绳结」的形制规范，且橙色不在指定的青金石蓝、朱红、金珐琅配色范围内",
+              "徽章未呈现Ashtamangala（吉祥八宝）体系中除无尽结外的其余七个吉祥符号，不符合预期的八宝徽章设计要求"
+            ],
+            "bbox_norm_1000": [
+              180,
+              130,
+              820,
+              880
+            ],
+            "vlm_decision": "FAIL",
+            "vlm_error_code": "ERR_CULTURAL_INACCURATE",
+            "repair_instruction": "1. 将中央的红橙双绳结修改为单一闭合的朱红色绳结，采用方形晶格编织并旋转45度，符合不丹无尽结的形制规范；2. 在蓝色内盘的对应位置补充Ashtamangala体系中的其余七个吉祥符号（宝伞、金鱼、宝瓶、莲花、白海螺、胜利幢、法轮），完善八宝徽章的设计，配色严格使用青金石蓝、朱红、金珐琅的指定组合"
+          },
+          "safe_zone_audit": {
+            "border_bleed_ratio": 0.0,
+            "top_host_ui_intrusion": 0.0,
+            "bottom_chat_ui_intrusion": 0.0,
+            "right_action_ui_intrusion": 0.0,
+            "bbox_norm_1000": [
+              181,
+              133,
+              833,
+              881
+            ],
+            "viewport_anchor": {
+              "center_x": 0.46,
+              "center_y": 0.44,
+              "width_ratio": 0.56
+            },
+            "projected_bounds_norm": {
+              "x1": 0.215,
+              "y1": 0.283,
+              "x2": 0.704,
+              "y2": 0.598
+            },
+            "is_within_safe_zone": true,
+            "fail_reason": "NONE"
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.3708
+          },
+          "foreground_components": 1,
+          "interior_holes": 0,
+          "major_parts": 1,
+          "phash_hex": "c634397b71856792",
+          "phash_similarity_prev": 0.0,
+          "repair_instruction": "1. 将中央的红橙双绳结修改为单一闭合的朱红色绳结，采用方形晶格编织并旋转45度，符合不丹无尽结的形制规范；2. 在蓝色内盘的对应位置补充Ashtamangala体系中的其余七个吉祥符号（宝伞、金鱼、宝瓶、莲花、白海螺、胜利幢、法轮），完善八宝徽章的设计，配色严格使用青金石蓝、朱红、金珐琅的指定组合"
+        },
+        "fallback_prompt": "A thick rounded medallion showing a simple Bhutanese Endless Knot Medallion in #1D4ED8, #DC2626, #F59E0B with a gold rim, standing on a short universal clear crystal pedestal. Stylized 3D cartoon gift icon for a live-streaming app, bold readable silhouette, thick rounded chunky shapes, clean soft cel-like shading, limited detail, a few small white sparkles. Centered, occupying about 60% of the frame, generous empty margin on all sides. Pure solid black background, nothing else, no floor, no text, no logo."
+      }
+    }
+  ],
+  "dead_letter_queue": [
+    {
+      "dlq_id": "DLQ-CASE_C_BTN_CIRCUIT_BREAKER",
+      "timestamp_utc": "2026-12-08T13:25:36.093323+00:00",
+      "region_code": "BTN_HIMALAYA",
+      "raw_idea": "不丹吉祥八宝（Ashtamangala）徽章：中央是不丹无尽结，周围依次环绕宝伞、金鱼、宝瓶、莲花、白海螺、胜利幢、法轮，蓝色与朱红珐琅，金边",
+      "trip_rule": "RULE_3_SINGLE_ASSET_TIMEOUT",
+      "trip_reason": "单资产累计耗时 352.4s 超过预算上限 300s，触发超时熔断。",
+      "failed_attempts": 3,
+      "last_error_fingerprint": "ERR_CULTURAL_INACCURATE:BTN_HIMALAYA",
+      "phash_similarity_prev": 0.7812,
+      "failed_raw_paths": [
+        "assets/raw/case_c_btn_circuit_breaker_try1.png",
+        "assets/raw/case_c_btn_circuit_breaker_try2.png",
+        "assets/raw/case_c_btn_circuit_breaker_try3.png"
+      ],
+      "fallback_delivered_alpha": "assets/alpha/case_c_btn_circuit_breaker_fallback_alpha.png",
+      "assigned_action": "Manual 3D sculptor review & topology decoupling"
+    }
+  ],
+  "data_gap_manifest": [
+    {
+      "gap_id": "GAP-BTN_HIMALAYA-001",
+      "region_code": "BTN_HIMALAYA",
+      "country_or_locale": "Bhutan (Dzongkha) / Himalayan Frontier",
+      "failure_root_cause": "ERR_CULTURAL_INACCURATE",
+      "missing_visual_concepts": [
+        "Bhutanese Eight Auspicious Emblems (Ashtamangala) spatial separation",
+        "Himalayan ritual brass geometry"
+      ],
+      "curation_target_count": 200,
+      "re_enable_policy": "HALF-OPEN canary test (1 sample) after LoRA vNext checkpoint lands"
+    }
+  ]
+}

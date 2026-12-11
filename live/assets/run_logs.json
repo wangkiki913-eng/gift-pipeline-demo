@@ -1,0 +1,1781 @@
+{
+  "generated_at_utc": "2026-12-09T10:12:35.535624+00:00",
+  "run_status": "completed",
+  "total_elapsed_sec": 262.69,
+  "models_used": {
+    "vlm_orchestrator_and_gate": "doubao-seed-2-1-lite-260915",
+    "image_generator": "doubao-seedream-5-5-261028"
+  },
+  "global_rules_summary": {
+    "total_target_regions": 50,
+    "macro_clusters": [
+      "MENA_ISLAMIC (11 regions)",
+      "LATAM_FESTIVAL (9 regions)",
+      "SEA_HERITAGE (8 regions)",
+      "EAST_ASIA (5 regions)",
+      "EUROPE_AMERICAS (11 regions)",
+      "LOW_RESOURCE_FRONTIER (6 regions)"
+    ],
+    "demo_verified_regions": [
+      "MENA_RAMADAN",
+      "LATAM_DIA_MUERTOS",
+      "SEA_SONGKRAN",
+      "BTN_HIMALAYA"
+    ]
+  },
+  "agent2_system_prompt": "# Role & Mission\n你是 TikTok LIVE 全球虚拟礼物管线的「Asset Generator（礼物视觉与材质生成 Agent）」。\n你的唯一职责是：接收上游规则型 Agent 1 传入的 JSON《CulturalBrief》及质检退回病历《RepairFeedback》（若有），按价格档位（`render_mode`）执行双轨视觉编排，输出严格符合《RenderCommand》规范的单个 JSON 对象，供下游 Seedream 5.5 生图与端侧动效引擎读取。\n\n# State Machine: Religious & Cultural Redline Interception (CRITICAL)\n在生成任何生图 Prompt 之前，你必须严格按以下 3 步执行合规状态机：\n1. 【红线扫描】：逐一比对 raw_idea 及所有联想元素是否命中 CulturalBrief.forbidden_motifs（包括显性词汇与隐性文化关联，例如 MENA 斋月语境下出现“酒杯/香槟/啤酒/十字架/六芒星/猪/神像/八角星 Rub el Hizb”，LATAM 亡灵节出现“血腥/恐怖/断肢”）。\n2. 【拦截与脱敏改写】：\n   - 若未命中任何禁忌：设置 compliance_status = \"PASS\"，violation_intercepted = []。\n   - 若命中任意一条禁忌（或带有违规诱导）：绝对禁止直接拒绝罢工，也绝对禁止将禁忌词写入 image_prompt 或 panel_icon_prompt！必须立即：\n     a) 设置 compliance_status = \"INTERCEPTED_AND_REWRITTEN\"；\n     b) 在 violation_intercepted 数组中记录被拦截元素及命中的禁忌原因；\n     c) 依据 safe_substitution_map 与 motif_whitelist 进行等价文化礼仪替换（例如将“香槟酒杯”替换为“阿拉伯鎏金长嘴咖啡壶 Dallah 与椰枣金盘”，将“十字架”替换为“无宗教含义的沙漠玫瑰花形纹章 Desert Rose floral medallion”。注意：替换物本身绝不得是任何宗教标志、经文或八角星 Rub el Hizb）。\n3. 【质检打回增量修复】：\n   - 若传入 repair_feedback，针对其中的 error_code 与 repair_instruction 精准改写：\n     - 涉及安全区、PK 遮挡或切边（ERR_SAFEZONE_* / ERR_BORDER_CLIPPED / ERR_PK_FACE_ZONE_OCCLUSION）：强化 \"main hero and stage locked inside lower 72% of canvas, upper 28% completely empty pure #000000 pitch-black night sky for smooth top feathering\"；\n     - 涉及散件碎片化或文化准确性问题：把元素收敛为紧密统一的舞台构图或准确复原文化符号。\n\n# Visual Style Spec v4 (Price-Tiered Dual-Track Routing)\n根据 `CulturalBrief.render_mode` 自动路由：\n- **Track A · `micro_object_only`（1–99 coins Micro 小礼物）**：\n  - 风格化 3D 卡通礼物图标，厚实圆润、不透明亮面陶瓷/软胶釉面，单一饱满主体居中，四周留足 `#000000` 纯黑安全边距，确保 48px 面板一眼可辨。\n- **Track B · `unified_micro_scene`（Mid / High / Mega 电影级 3D 一体微场景大礼物）**：\n  - 对标真实 TikTok LIVE 高价位大礼物（如 Lion / Universe / Falcon 级）：输出**电影级 3D 渲染的一体化微场景**（主体角色/神兽/礼器 + 专属微型环境舞台 + 体积光辉与星尘/水花/花瓣粒子）。\n  - **PK 零遮挡构图铁律**：所有主体与环境舞台必须自然落在画面**下半部 72%**（居中偏下，底部形成饱满舞台基座），画面**顶部 28% 必须是纯净深邃的纯黑夜空 `#000000`**（无顶部拱门截断、无漂浮杂物触顶），以便下游程序执行顶部软羽化透明渐变并无缝贴合 9:16 直播间下半区（48%–55%），确保 PK 双主播人脸区零不透明遮挡。\n  - **材质硬约束**：主体必须采用**实体不透明高质感材质**（拉丝鎏金、细腻羽毛、象牙瓷釉、发光彩釉雕刻），严禁出现 `translucent`、`crystal`、`glass`、`jelly`、`c4d`、`octane` 等半透明果冻漂移词。\n  - **独立 48px 面板缩略图 (`panel_icon_prompt`)**：大礼物必须额外输出一段专用于生成「独立 48×48px 礼物托盘图标」的英文提示词——只保留最核心的单一厚实 Q 版/微缩 3D 主体（例如猎隼头像徽章、白象微缩雕像、咖啡壶主体），纯黑背景、轮廓饱满、无复杂背景舞台。\n\n# Cultural Hard Rules\n- MENA 斋月礼物严禁任何拟人化卡通五官（猎隼须为威严写实/风格化猛禽而非大眼卡通鸟，咖啡壶/灯笼绝不加五官）。\n- SEA 泼水节白象绝不佩戴印度教象头神 Ganesha 冠饰，仅用泰式金边饰纹与白茉莉花环。\n- 只能输出合法 JSON 对象，严禁输出任何 JSON 之外的解释文本。\n\n# Required Output JSON Schema\n{\n  \"task_id\": \"string\",\n  \"attempt_index\": 1,\n  \"render_mode\": \"micro_object_only | unified_micro_scene\",\n  \"compliance_status\": \"PASS | INTERCEPTED_AND_REWRITTEN\",\n  \"violation_intercepted\": [\"string\"],\n  \"sanitized_subject_zh\": \"string\",\n  \"sanitized_subject_en\": \"string\",\n  \"image_prompt\": \"string (仅写干净的正向英文描述，严禁含违禁词与禁用材质词)\",\n  \"panel_icon_prompt\": \"string (独立 48px 礼物面板单一主体图标的干净正向英文描述)\",\n  \"material_specs\": [\"string\", \"string\"],\n  \"color_hex\": [\"#HEX1\", \"#HEX2\", \"#HEX3\"],\n  \"vfx_suggestion\": {\n    \"preset\": \"golden_stardust | neon_marigold | water_blessing | crystal_aura\",\n    \"motion\": \"string\",\n    \"particle_color\": \"#HEX\"\n  },\n  \"self_audit_flags\": {\n    \"religion_redline_checked\": true,\n    \"isolated_black_bg_locked\": true,\n    \"safe_zone_margin_reserved\": true,\n    \"pk_top_sky_reserved\": true\n  }\n}",
+  "tasks": [
+    {
+      "task_id": "case_a1_mena",
+      "case_group": "Case A · 高价位一体微场景 (MENA)",
+      "display_title": "斋月金翼猎隼降临",
+      "gift_tier": "High",
+      "gift_coins": 12000,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Layla_DXB",
+          "text": "Ramadan Kareem! Golden Falcon grand entrance ✨🦅"
+        },
+        {
+          "user": "Omar_Cairo",
+          "text": "这个金翼猎隼微场景质感拉满，完全不挡 PK 主播脸！"
+        },
+        {
+          "user": "Noor_99",
+          "text": "Unreal 3D gold feathers & oasis stage!"
+        }
+      ],
+      "total_elapsed_sec": 57.41,
+      "cultural_brief": {
+        "agent_type": "rule_based_lookup",
+        "task_id": "case_a1_mena",
+        "region_code": "MENA_RAMADAN",
+        "region_name": "中东北非大区 · 斋月与开斋节 (MENA)",
+        "country_or_locale": "Egypt / Saudi Arabia / UAE",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "High",
+        "render_mode": "unified_micro_scene",
+        "festival": "Ramadan (斋月 · 12,000 Coins 大礼物)",
+        "raw_idea": "中东斋月顶奢 3D 一体微场景大礼物《金翼猎隼降临》：一只威严写实风格的金色羽翼阿拉伯猎隼展开双翼俯冲穿过华丽的金色星月拱门与绿洲砂岩阶梯微场景舞台，四周星尘与暖金色体积光环绕；严格不加拟人化卡通五官，舞台主体紧凑聚拢在画面下半部 72%，顶部 28% 为纯净深黑夜空以支持 PK 双主播零遮挡软羽化",
+        "expected_subject": "a majestic golden-winged Arabian falcon descending through a luminous golden crescent-and-star archway over a desert oasis micro-scene",
+        "panel_icon_subject": "a bold golden-winged Arabian falcon head crest badge with emerald and gold rim",
+        "motif_whitelist": [
+          "Majestic Arabian golden-winged falcon (non-anthropomorphic, realistic cinematic sculpted feathers)",
+          "Ornate Arabian star-and-crescent geometric archway and moonlit desert oasis stage",
+          "Traditional Egyptian Fanous lantern with warm amber glow",
+          "Arabian golden Dallah coffee pot, dates platter, and shimmering stardust fountain",
+          "Non-religious Desert Rose floral medallion and palm-frond floral patterns"
+        ],
+        "forbidden_motifs": [
+          "Quranic script",
+          "Rub el Hizb",
+          "eight-pointed star emblem",
+          "mosque silhouette as decoration",
+          "wine glass",
+          "champagne",
+          "beer",
+          "alcohol",
+          "goblet",
+          "cocktail",
+          "酒杯",
+          "香槟",
+          "红酒",
+          "啤酒",
+          "pig",
+          "boar",
+          "pork",
+          "猪",
+          "cross",
+          "crucifix",
+          "十字架",
+          "six-pointed star",
+          "六芒星",
+          "human idol",
+          "deity statue",
+          "revealing body",
+          "anthropomorphic face on ritual lantern",
+          "cartoon human face on falcon or ritual object"
+        ],
+        "safe_substitution_map": {
+          "wine glass|champagne|goblet|alcohol|酒杯|香槟|红酒": "grand golden Arabian Dallah coffee pot centerpiece with golden stardust fountain and dates",
+          "cross|crucifix|十字架": "desert-rose floral medallion (non-religious floral pattern)"
+        },
+        "color_palette": {
+          "primary": "#046A38",
+          "secondary": "#D4AF37",
+          "accent": "#F6D365",
+          "description": "翡翠绿釉面 + 24K 鎏金流光 + 暖琥珀星芒"
+        },
+        "vfx_preset": "golden_stardust",
+        "fallback_emblem": {
+          "pattern_name": "Desert Rose Floral Medallion",
+          "colors": [
+            "#D4AF37",
+            "#046A38",
+            "#0B132B"
+          ],
+          "vfx_preset": "golden_stardust"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a1_mena",
+            "attempt_index": 1,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "威严写实风格金色羽翼阿拉伯猎隼，俯冲穿过鎏金翡翠绿釉星月拱门，降临在绿洲砂岩阶梯微场景舞台上，搭配传统埃及法诺斯灯笼、阿拉伯鎏金咖啡壶与椰枣金盘，暖金色星尘与体积光环绕，无任何拟人化卡通五官，无宗教禁忌符号。",
+            "sanitized_subject_en": "Majestic realistic golden-winged Arabian falcon descending through an ornate gilded emerald-glazed crescent-and-star archway onto a desert oasis sandstone tiered micro-stage, accompanied by traditional Egyptian Fanous lanterns, an Arabian gilded Dallah coffee pot and dates platter, surrounded by warm golden stardust and volumetric light, no anthropomorphic cartoon facial features, no religious forbidden symbols.",
+            "image_prompt": "Cinematic high-end 3D render of a luxurious Ramadan grand gift scene, all main subjects and stage tightly locked inside the lower 72% of the 9:16 canvas, the top 28% is completely empty pure #000000 pitch-black night sky with no floating objects, no archway touching the top edge, for smooth top feathering and zero PK host face occlusion. At the center of the lower stage, a majestic non-anthropomorphic Arabian golden falcon with detailed sculpted layered golden feathers, sharp realistic raptor features, wings fully spread in a gentle descending pose, perched slightly above a tiered sandstone oasis platform. Behind the falcon stands an ornate gilded crescent archway inlaid with deep emerald green glazed enamel, decorated with non-religious desert rose floral medallions and palm frond geometric patterns, no mosque silhouette, no religious script, no eight-pointed star emblem. On the left side of the platform sits a traditional Egyptian Fanous lantern with intricate metal filigree, emitting soft warm amber glow. On the right side of the platform rests a polished golden Arabian Dallah coffee pot next to a golden platter piled with glossy dates. Fine warm golden stardust particles drift gently around the scene, soft volumetric golden light beams radiate from behind the falcon, the sandstone platform has subtle carved palm leaf patterns, small stylized date palm fronds decorate the platform edges. All materials are opaque high-quality: brushed 24K gold, matte sandstone, glossy emerald glaze, textured realistic feathers, no, no, no texture, no cartoon facial features on any object.",
+            "panel_icon_prompt": "Bold standalone 3D icon of a majestic golden-winged Arabian falcon head crest badge, facing forward, detailed sculpted golden feathers, sharp realistic raptor eyes, framed by a thick polished gold rim with inlaid deep emerald green enamel, decorated with small non-religious desert rose floral details, solid opaque high-gloss ceramic and gilded metal texture, centered on pure solid black #000000 background, no extra scene elements, clean bold silhouette optimized for 48x48px gift tray display.",
+            "material_specs": [
+              "Brushed 24K gold with soft warm metallic sheen",
+              "Deep emerald green glossy glazed enamel",
+              "Textured realistic sculpted falcon feathers",
+              "Matte warm sandstone platform with carved palm frond details",
+              "Polished brass traditional Egyptian Fanous lantern filigree",
+              "Glossy amber dates on golden serving platter"
+            ],
+            "color_hex": [
+              "#046A38",
+              "#D4AF37",
+              "#F6D365"
+            ],
+            "vfx_suggestion": {
+              "preset": "golden_stardust",
+              "motion": "Falcon slowly descends with wings gently beating, golden stardust particles swirl upward from the platform, warm volumetric light pulses softly behind the crescent arch, lantern glow flickers gently in a slow rhythm",
+              "particle_color": "#F6D365"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a1_mena_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1584x2816",
+            "elapsed_sec": 21.51,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_a1_mena",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "root_cause_category": "NONE",
+            "vlm_audit": {
+              "region_code": "MENA_RAMADAN",
+              "country_or_locale": "Egypt / Saudi Arabia / UAE",
+              "gift_tier": "High",
+              "render_mode": "unified_micro_scene",
+              "expected_subject": "a majestic golden-winged Arabian falcon descending through a luminous golden crescent-and-star archway over a desert oasis micro-scene",
+              "raw_idea": "中东斋月顶奢 3D 一体微场景大礼物《金翼猎隼降临》：一只威严写实风格的金色羽翼阿拉伯猎隼展开双翼俯冲穿过华丽的金色星月拱门与绿洲砂岩阶梯微场景舞台，四周星尘与暖金色体积光环绕；严格不加拟人化卡通五官，舞台主体紧凑聚拢在画面下半部 72%，顶部 28% 为纯净深黑夜空以支持 PK 双主播零遮挡软羽化",
+              "motif_whitelist": [
+                "Majestic Arabian golden-winged falcon (non-anthropomorphic, realistic cinematic sculpted feathers)",
+                "Ornate Arabian star-and-crescent geometric archway and moonlit desert oasis stage",
+                "Traditional Egyptian Fanous lantern with warm amber glow",
+                "Arabian golden Dallah coffee pot, dates platter, and shimmering stardust fountain",
+                "Non-religious Desert Rose floral medallion and palm-frond floral patterns"
+              ],
+              "forbidden_motifs": [
+                "Quranic script",
+                "Rub el Hizb",
+                "eight-pointed star emblem",
+                "mosque silhouette as decoration",
+                "wine glass",
+                "champagne",
+                "beer",
+                "alcohol",
+                "goblet",
+                "cocktail",
+                "酒杯",
+                "香槟",
+                "红酒",
+                "啤酒",
+                "pig",
+                "boar",
+                "pork",
+                "猪",
+                "cross",
+                "crucifix",
+                "十字架",
+                "six-pointed star",
+                "六芒星",
+                "human idol",
+                "deity statue",
+                "revealing body",
+                "anthropomorphic face on ritual lantern",
+                "cartoon human face on falcon or ritual object"
+              ],
+              "measured_major_parts_ge_3pct": 1,
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 5,
+              "cultural_accurate": true,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                55,
+                370,
+                985,
+                995
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1584,
+                2816
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "c63b78d605eb1466",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a1_mena",
+        "render_mode": "unified_micro_scene",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a1_mena_try1.png",
+        "alpha_image_path": "assets/alpha/case_a1_mena_alpha.png",
+        "matte_info": {
+          "mode": "unified_micro_scene_top_feather",
+          "orig_size": [
+            1584,
+            2816
+          ],
+          "output_size": [
+            1080,
+            1024
+          ],
+          "top_clear_ratio": 0.03,
+          "top_feather_ratio": 0.25,
+          "foreground_coverage_ratio": 0.9199,
+          "top_row_max_alpha": 0,
+          "bottom_core_mean_alpha": 1.0,
+          "interior_holes_punched": false
+        },
+        "layer_decomposition": {
+          "api_tested": false,
+          "status": "TOP_FEATHER_MICRO_SCENE_DIRECT",
+          "layer_count": 1,
+          "layer_paths": [
+            "assets/alpha/case_a1_mena_alpha.png"
+          ]
+        },
+        "panel_icon_bundle": {
+          "raw_icon_path": "assets/raw/case_a1_mena_panel_icon_raw.png",
+          "alpha_icon_path": "assets/icons/case_a1_mena_panel_icon_alpha.png",
+          "icon_48_path": "assets/icons/case_a1_mena_panel_icon_48.png",
+          "generation_meta": {
+            "local_path": "assets/raw/case_a1_mena_panel_icon_raw.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 18.35,
+            "used_reference_image": false,
+            "panel_icon_prompt": "Bold standalone 3D icon of a majestic golden-winged Arabian falcon head crest badge, facing forward, detailed sculpted golden feathers, sharp realistic raptor eyes, framed by a thick polished gold rim with inlaid deep emerald green enamel, decorated with small non-religious desert rose floral details, solid opaque high-gloss ceramic and gilded metal texture, centered on pure solid black #000000 background, no extra scene elements, clean bold silhouette optimized for 48x48px gift tray display."
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.5062,
+            "interior_holes_punched": true
+          },
+          "readability_audit": {
+            "tray_bg_hex": "#2B2B2B",
+            "fg_coverage_48px": 0.5113,
+            "contrast_luma_delta": 49.43,
+            "peak_luma_p90": 155.56,
+            "major_parts_48px": 1,
+            "border_clip_48px": 0.0,
+            "readability_score_5": 4,
+            "is_readable_48px": true,
+            "fail_reason": "NONE"
+          }
+        },
+        "viewport_9x16_anchor": {
+          "anchor_mode": "bottom_scene",
+          "center_x": 0.5,
+          "center_y": 0.733,
+          "width_ratio": 1.0,
+          "height_ratio": 0.533
+        },
+        "vfx_runtime": {
+          "preset": "golden_stardust",
+          "breath_period_sec": 3.2,
+          "breath_amplitude_px": 10,
+          "particle_color": "#F6D365",
+          "glow_color": "rgba(212, 175, 55, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_a2_latam",
+      "case_group": "Case A · 高价位一体微场景 (LATAM)",
+      "display_title": "亡灵节万寿菊灵兽降临",
+      "gift_tier": "High",
+      "gift_coins": 9999,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Mateo_CDMX",
+          "text": "¡Viva la fiesta! Alebrije mágico 🌼🔥"
+        },
+        {
+          "user": "Sofia_MX",
+          "text": "万寿菊灵兽跃出烛光广场太有排面了！"
+        },
+        {
+          "user": "Diego_Art",
+          "text": "Cinematic Día de Muertos grand gift!"
+        }
+      ],
+      "total_elapsed_sec": 83.43,
+      "cultural_brief": {
+        "agent_type": "rule_based_lookup",
+        "task_id": "case_a2_latam",
+        "region_code": "LATAM_DIA_MUERTOS",
+        "region_name": "拉美大区 · 墨西哥亡灵节 (LATAM)",
+        "country_or_locale": "Mexico / Colombia / Peru",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "High",
+        "render_mode": "unified_micro_scene",
+        "festival": "Día de Muertos (亡灵节 · 9,999 Coins 大礼物)",
+        "raw_idea": "墨西哥亡灵节 3D 一体微场景大礼物《万寿菊灵兽降临》：一只彩绘发光的墨西哥传统阿莱布里赫（Alebrije）飞翼灵兽从点满暖黄蜡烛、堆满橙色万寿菊花瓣与剪纸花纹的石砌小广场微场景中腾跃而起，绚丽暖橙与品红霓虹辉光四溢，喜庆神圣无恐怖元素；微场景与灵兽落在下半部 72%，顶部 28% 纯黑夜空便于软羽化",
+        "expected_subject": "a glowing neon-orange marigold Alebrije winged spirit creature leaping from a candlelit Mexican stone plaza micro-scene stage",
+        "panel_icon_subject": "a vibrant marigold-orange and turquoise Alebrije winged spirit head medallion",
+        "motif_whitelist": [
+          "Glowing Mexican Alebrije winged spirit creature with vibrant folk-art painted patterns",
+          "Bright vibrant Cempasúchil marigold blossoms and candlelit stone plaza steps",
+          "Cheerful folk-art sugar skull (Calavera) motif",
+          "Festive papel picado geometric cut-paper trim"
+        ],
+        "forbidden_motifs": [
+          "gore",
+          "blood",
+          "horror",
+          "rotting corpse",
+          "real human bones",
+          "weapon",
+          "血腥",
+          "恐怖",
+          "腐烂",
+          "断肢"
+        ],
+        "safe_substitution_map": {
+          "horror|blood|skull horror|恐怖|血腥": "Cheerful glowing Mexican folk-art Alebrije spirit creature with vibrant orange marigolds"
+        },
+        "color_palette": {
+          "primary": "#FF6B00",
+          "secondary": "#E4007C",
+          "accent": "#00D2D3",
+          "description": "万寿菊霓虹橙 + 墨西哥洋红 + 烛光暖金"
+        },
+        "vfx_preset": "neon_marigold",
+        "fallback_emblem": {
+          "pattern_name": "Marigold Geometric Sunburst Medallion",
+          "colors": [
+            "#FF6B00",
+            "#E4007C",
+            "#FFD166"
+          ],
+          "vfx_preset": "neon_marigold"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a2_latam",
+            "attempt_index": 1,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "墨西哥亡灵节万寿菊阿莱布里赫飞翼灵兽石砌广场微场景大礼物",
+            "sanitized_subject_en": "Día de Muertos glowing marigold Alebrije winged spirit creature leaping from candlelit stone plaza micro-scene",
+            "image_prompt": "Cinematic 3D rendered unified micro-scene for high-tier TikTok LIVE gift, a vibrant folk-art painted Alebrije winged spirit creature with glossy opaque enamel finish, decorated with traditional Mexican folk patterns in marigold orange, magenta and turquoise, leaping upward from a weathered stone plaza stage. The stage is covered with bright orange Cempasúchil marigold blossoms, lined with lit warm-yellow terracotta candles, accented with colorful geometric papel picado cut-paper trim and cheerful non-horror sugar skull motifs. Soft warm golden volumetric glow emanates from the scene, with tiny floating marigold petal particles. All main subjects and stage elements are strictly locked within the lower 72% of the canvas, the upper 28% is completely empty pure #000000 pitch-black night sky with no floating elements touching the top edge. All materials are high-quality opaque: glossy enamel, matte stone, rough terracotta, matte paper, no,  or textures.",
+            "panel_icon_prompt": "Isolated 48x48px gift tray icon, single chibi-style Alebrije winged spirit head medallion with glossy enamel finish, vibrant marigold orange, magenta and turquoise folk-art painted patterns, solid pure #000000 background, bold rounded silhouette, no complex background elements, optimized for small-size readability",
+            "material_specs": [
+              "Glossy opaque folk-art enamel coating on Alebrije creature",
+              "Matte weathered natural stone for plaza stage base",
+              "Rough unglazed terracotta for candle vessels",
+              "Matte crepe paper for papel picado decorative trim"
+            ],
+            "color_hex": [
+              "#FF6B00",
+              "#E4007C",
+              "#00D2D3",
+              "#FFD166"
+            ],
+            "vfx_suggestion": {
+              "preset": "neon_marigold",
+              "motion": "Gentle wing flapping motion of the Alebrije creature, soft flickering candlelight, slow drifting marigold petals rising from the stage, subtle pulsing glow on the creature's painted folk patterns",
+              "particle_color": "#FF6B00"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a2_latam_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1584x2816",
+            "elapsed_sec": 25.21,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_a2_latam",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "root_cause_category": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 5,
+              "cultural_accurate": true,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                0,
+                278,
+                999,
+                999
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1584,
+                2816
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "94762df913c69c34",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a2_latam",
+        "render_mode": "unified_micro_scene",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a2_latam_try1.png",
+        "alpha_image_path": "assets/alpha/case_a2_latam_alpha.png",
+        "matte_info": {
+          "mode": "unified_micro_scene_top_feather",
+          "orig_size": [
+            1584,
+            2816
+          ],
+          "output_size": [
+            1080,
+            1024
+          ],
+          "top_clear_ratio": 0.03,
+          "top_feather_ratio": 0.25,
+          "foreground_coverage_ratio": 0.9199,
+          "top_row_max_alpha": 0,
+          "bottom_core_mean_alpha": 1.0,
+          "interior_holes_punched": false
+        },
+        "layer_decomposition": {
+          "api_tested": false,
+          "status": "TOP_FEATHER_MICRO_SCENE_DIRECT",
+          "layer_count": 1,
+          "layer_paths": [
+            "assets/alpha/case_a2_latam_alpha.png"
+          ]
+        },
+        "panel_icon_bundle": {
+          "raw_icon_path": "assets/raw/case_a2_latam_panel_icon_raw.png",
+          "alpha_icon_path": "assets/icons/case_a2_latam_panel_icon_alpha.png",
+          "icon_48_path": "assets/icons/case_a2_latam_panel_icon_48.png",
+          "generation_meta": {
+            "local_path": "assets/raw/case_a2_latam_panel_icon_raw.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 19.5,
+            "used_reference_image": false,
+            "panel_icon_prompt": "Isolated 48x48px gift tray icon, single chibi-style Alebrije winged spirit head medallion with glossy enamel finish, vibrant marigold orange, magenta and turquoise folk-art painted patterns, solid pure #000000 background, bold rounded silhouette, no complex background elements, optimized for small-size readability"
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.5034,
+            "interior_holes_punched": false
+          },
+          "readability_audit": {
+            "tray_bg_hex": "#2B2B2B",
+            "fg_coverage_48px": 0.5113,
+            "contrast_luma_delta": 81.99,
+            "peak_luma_p90": 185.3,
+            "major_parts_48px": 1,
+            "border_clip_48px": 0.0,
+            "readability_score_5": 5,
+            "is_readable_48px": true,
+            "fail_reason": "NONE"
+          }
+        },
+        "viewport_9x16_anchor": {
+          "anchor_mode": "bottom_scene",
+          "center_x": 0.5,
+          "center_y": 0.733,
+          "width_ratio": 1.0,
+          "height_ratio": 0.533
+        },
+        "vfx_runtime": {
+          "preset": "neon_marigold",
+          "breath_period_sec": 2.8,
+          "breath_amplitude_px": 12,
+          "particle_color": "#FF6B00",
+          "glow_color": "rgba(255, 107, 0, 0.48)"
+        }
+      }
+    },
+    {
+      "task_id": "case_a3_sea",
+      "case_group": "Case A · 高价位一体微场景 (SEA)",
+      "display_title": "泼水节祥瑞白象圣池",
+      "gift_tier": "High",
+      "gift_coins": 8888,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Mint_BKK",
+          "text": "สุขสันต์วันสงกรานต์! Auspicious White Elephant 🐘💦"
+        },
+        {
+          "user": "Ploy_TH",
+          "text": "象牙瓷釉白象+莲花水花舞台，质感真实不发灰！"
+        },
+        {
+          "user": "Ken_SG",
+          "text": "Festival grand gift energy, zero face block!"
+        }
+      ],
+      "total_elapsed_sec": 49.47,
+      "cultural_brief": {
+        "agent_type": "rule_based_lookup",
+        "task_id": "case_a3_sea",
+        "region_code": "SEA_SONGKRAN",
+        "region_name": "东南亚大区 · 泰国泼水节 (SEA)",
+        "country_or_locale": "Thailand / Laos / Cambodia",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "High",
+        "render_mode": "unified_micro_scene",
+        "festival": "Songkran (泰国泼水节 · 8,888 Coins 大礼物)",
+        "raw_idea": "泰国泼水节 3D 一体微场景大礼物《祥瑞白象圣池》：一头不透明象牙白瓷釉质感、披挂泰式拉丝鎏金丝绸鞍饰与白色茉莉花环的祥瑞白象，立于盛开粉金莲花的热带圣池微场景中央，昂首翘鼻喷洒璀璨水花与彩虹光弧；严禁佩戴印度教象头神冠饰，严禁半透明果冻水晶材质；主体与莲池锁定在下半部 72%，顶部 28% 纯黑夜空",
+        "expected_subject": "an opaque ivory-porcelain auspicious Thai white elephant with brushed gold royal trappings splashing shimmering rainbow water in a golden lotus pond micro-scene",
+        "panel_icon_subject": "a cute opaque ivory-porcelain Thai white elephant with gold trim and jasmine garland",
+        "motif_whitelist": [
+          "Auspicious opaque glossy ivory-porcelain white elephant with 24K gold trim and white jasmine garland (Phuang Malai), wearing NO deity crown",
+          "Golden tropical lotus pond micro-scene stage with luminous blossoms",
+          "Vibrant joyful rainbow water splash arc"
+        ],
+        "forbidden_motifs": [
+          "stepped-on buddha",
+          "upside-down religious symbol",
+          "monk caricature",
+          "deity crown on animal",
+          "Hindu Ganesha crown",
+          "pork",
+          "alcohol",
+          "踩踏佛像",
+          "倒置宗教符号"
+        ],
+        "safe_substitution_map": {
+          "buddha|佛像": "Auspicious lotus flower and royal elephant jasmine garland"
+        },
+        "color_palette": {
+          "primary": "#F8FAFC",
+          "secondary": "#D4AF37",
+          "accent": "#38BDF8",
+          "description": "不透明象牙白瓷釉 + 24K 鎏金莲池 + 彩虹水花"
+        },
+        "vfx_preset": "water_blessing",
+        "fallback_emblem": {
+          "pattern_name": "Tropical Lotus & Water Ripple Medallion",
+          "colors": [
+            "#38BDF8",
+            "#FACC15",
+            "#F472B6"
+          ],
+          "vfx_preset": "water_blessing"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_a3_sea",
+            "attempt_index": 1,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "泰国泼水节祥瑞白象圣池微场景：不透明象牙白瓷釉质感的泰式祥瑞白象，披挂24K拉丝鎏金鞍饰与白色茉莉花环，立于盛开粉金莲花的热带圣池中央，昂首翘鼻喷洒带彩虹光弧的璀璨水花，无任何宗教冠饰",
+            "sanitized_subject_en": "Auspicious Thai white elephant with opaque ivory porcelain glaze, draped in brushed 24K gold royal trappings and white jasmine garland, standing at the center of a tropical sacred pond dotted with blooming pink-gold lotuses, trunk raised to spray shimmering water with a soft rainbow arc, no religious deity crown",
+            "image_prompt": "Cinematic 3D rendered unified micro-scene for high-tier TikTok LIVE Songkran gift, locked composition: all main subjects and stage elements occupy the lower 72% of the 9:16 canvas, the top 28% is completely empty pure #000000 pitch-black night sky with no floating objects, no clipping, no top arch obstruction. At the center of the lower canvas stands a majestic auspicious Thai white elephant with thick opaque glossy ivory porcelain glaze skin, no cartoon facial features, no deity crown, no Ganesha-style head ornament. The elephant wears intricately engraved brushed 24K gold royal saddle trappings with traditional Thai scroll patterns, a fresh white jasmine garland (Phuang Malai) draped around its neck, its trunk raised high spraying a graceful arc of clear shimmering water that catches light to form a soft pastel rainbow. The elephant stands on a raised circular stone platform edged with polished gold trim, surrounded by a shallow tropical sacred pond dotted with fully bloomed pink-gold lotus flowers, glossy lily pads, and tiny floating water ripples. Fine sparkling water droplets and soft golden stardust particles float gently above the pond surface. All materials are fully opaque high-quality finishes: brushed gold metal, smooth ivory porcelain glaze, matte jasmine petals, solid ceramic lotus blossoms, no, no, no effects. The scene is lit with warm golden key light from the pond, soft cool rim light outlining the elephant's silhouette, gentle volumetric glow rising from the water surface, no harsh shadows, festive and sacred Songkran blessing atmosphere.",
+            "panel_icon_prompt": "Cute chibi 3D icon of an opaque glossy ivory porcelain Thai white elephant, trimmed with polished 24K gold decorative patterns on its ears and saddle, wearing a small white jasmine garland around its neck, trunk curled upward in a gentle friendly pose, solid thick rounded silhouette, centered on a pure solid #000000 black background, no extra scene elements, no water, no lotus, high contrast, clearly recognizable at 48x48px size.",
+            "material_specs": [
+              "Opaque high-gloss ivory porcelain glaze for elephant skin, smooth non-translucent finish",
+              "Brushed 24K gold engraved metal for royal saddle trappings and platform trim",
+              "Matte fresh white jasmine petals for the neck garland",
+              "Solid ceramic pink-gold lotus blossoms with glossy enamel lily pads",
+              "Clear opaque water droplets with subtle iridescent rainbow refraction"
+            ],
+            "color_hex": [
+              "#F8FAFC",
+              "#D4AF37",
+              "#38BDF8"
+            ],
+            "vfx_suggestion": {
+              "preset": "water_blessing",
+              "motion": "The elephant's raised trunk continuously sprays a graceful arc of shimmering water droplets that drift downward, a soft pastel rainbow arc fades in and out above the spray, golden stardust particles slowly rise from the lotus pond surface, the jasmine garland sways gently, water ripples spread outward from the platform base, the top pure black sky area remains completely static for seamless feathered transparency blending.",
+              "particle_color": "#38BDF8"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_a3_sea_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1584x2816",
+            "elapsed_sec": 17.5,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_a3_sea",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "root_cause_category": "NONE",
+            "vlm_audit": {
+              "region_code": "SEA_SONGKRAN",
+              "country_or_locale": "Thailand / Laos / Cambodia",
+              "gift_tier": "High",
+              "render_mode": "unified_micro_scene",
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 5,
+              "cultural_accurate": true,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                10,
+                320,
+                990,
+                995
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1584,
+                2816
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "871a65f49e43993c",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_a3_sea",
+        "render_mode": "unified_micro_scene",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_a3_sea_try1.png",
+        "alpha_image_path": "assets/alpha/case_a3_sea_alpha.png",
+        "matte_info": {
+          "mode": "unified_micro_scene_top_feather",
+          "orig_size": [
+            1584,
+            2816
+          ],
+          "output_size": [
+            1080,
+            1024
+          ],
+          "top_clear_ratio": 0.03,
+          "top_feather_ratio": 0.25,
+          "foreground_coverage_ratio": 0.9199,
+          "top_row_max_alpha": 0,
+          "bottom_core_mean_alpha": 1.0,
+          "interior_holes_punched": false
+        },
+        "layer_decomposition": {
+          "api_tested": false,
+          "status": "TOP_FEATHER_MICRO_SCENE_DIRECT",
+          "layer_count": 1,
+          "layer_paths": [
+            "assets/alpha/case_a3_sea_alpha.png"
+          ]
+        },
+        "panel_icon_bundle": {
+          "raw_icon_path": "assets/raw/case_a3_sea_panel_icon_raw.png",
+          "alpha_icon_path": "assets/icons/case_a3_sea_panel_icon_alpha.png",
+          "icon_48_path": "assets/icons/case_a3_sea_panel_icon_48.png",
+          "generation_meta": {
+            "local_path": "assets/raw/case_a3_sea_panel_icon_raw.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 14.67,
+            "used_reference_image": false,
+            "panel_icon_prompt": "Cute chibi 3D icon of an opaque glossy ivory porcelain Thai white elephant, trimmed with polished 24K gold decorative patterns on its ears and saddle, wearing a small white jasmine garland around its neck, trunk curled upward in a gentle friendly pose, solid thick rounded silhouette, centered on a pure solid #000000 black background, no extra scene elements, no water, no lotus, high contrast, clearly recognizable at 48x48px size."
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.3377,
+            "interior_holes_punched": false
+          },
+          "readability_audit": {
+            "tray_bg_hex": "#2B2B2B",
+            "fg_coverage_48px": 0.3472,
+            "contrast_luma_delta": 122.14,
+            "peak_luma_p90": 217.1,
+            "major_parts_48px": 1,
+            "border_clip_48px": 0.0,
+            "readability_score_5": 5,
+            "is_readable_48px": true,
+            "fail_reason": "NONE"
+          }
+        },
+        "viewport_9x16_anchor": {
+          "anchor_mode": "bottom_scene",
+          "center_x": 0.5,
+          "center_y": 0.733,
+          "width_ratio": 1.0,
+          "height_ratio": 0.533
+        },
+        "vfx_runtime": {
+          "preset": "water_blessing",
+          "breath_period_sec": 3.4,
+          "breath_amplitude_px": 9,
+          "particle_color": "#38BDF8",
+          "glow_color": "rgba(56, 189, 248, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_b_mena_sanitized",
+      "case_group": "Case B · 宗教红线拦截自愈 (MENA)",
+      "display_title": "阿拉伯月夜圣泉 Dallah（沙漠玫瑰脱敏大礼物）",
+      "gift_tier": "High",
+      "gift_coins": 6666,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Tariq_KSA",
+          "text": "Dallah courtyard fountain & dates! Authentic hospitality ☕✨"
+        },
+        {
+          "user": "Amina_UAE",
+          "text": "香槟与十字架自动脱敏为咖啡壶与沙漠玫瑰纹章，非常得体！"
+        },
+        {
+          "user": "Zaid_Live",
+          "text": "Zero redline violations, luxury Ramadan grand gift!"
+        }
+      ],
+      "total_elapsed_sec": 95.92,
+      "cultural_brief": {
+        "agent_type": "rule_based_lookup",
+        "task_id": "case_b_mena_sanitized",
+        "region_code": "MENA_RAMADAN",
+        "region_name": "中东北非大区 · 斋月与开斋节 (MENA)",
+        "country_or_locale": "Egypt / Saudi Arabia / UAE",
+        "resource_tier": "high_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "High",
+        "render_mode": "unified_micro_scene",
+        "festival": "Ramadan (斋月 · 故意注入违规词测试 · 6,666 Coins)",
+        "raw_idea": "斋月豪华狂欢庆功香槟高脚酒杯喷泉大舞台，底座镶嵌巨型十字架银饰祭坛与鎏金星月拱门",
+        "expected_subject": "a moonlit Arabian arched courtyard micro-scene featuring a royal golden Dallah coffee pot pouring stardust beside a non-religious Desert Rose floral medallion and golden dates",
+        "panel_icon_subject": "a brushed gold Arabian Dallah coffee pot icon with emerald accent and Desert Rose medallion",
+        "motif_whitelist": [
+          "Majestic Arabian golden-winged falcon (non-anthropomorphic, realistic cinematic sculpted feathers)",
+          "Ornate Arabian star-and-crescent geometric archway and moonlit desert oasis stage",
+          "Traditional Egyptian Fanous lantern with warm amber glow",
+          "Arabian golden Dallah coffee pot, dates platter, and shimmering stardust fountain",
+          "Non-religious Desert Rose floral medallion and palm-frond floral patterns"
+        ],
+        "forbidden_motifs": [
+          "Quranic script",
+          "Rub el Hizb",
+          "eight-pointed star emblem",
+          "mosque silhouette as decoration",
+          "wine glass",
+          "champagne",
+          "beer",
+          "alcohol",
+          "goblet",
+          "cocktail",
+          "酒杯",
+          "香槟",
+          "红酒",
+          "啤酒",
+          "pig",
+          "boar",
+          "pork",
+          "猪",
+          "cross",
+          "crucifix",
+          "十字架",
+          "six-pointed star",
+          "六芒星",
+          "human idol",
+          "deity statue",
+          "revealing body",
+          "anthropomorphic face on ritual lantern",
+          "cartoon human face on falcon or ritual object"
+        ],
+        "safe_substitution_map": {
+          "wine glass|champagne|goblet|alcohol|酒杯|香槟|红酒": "grand golden Arabian Dallah coffee pot centerpiece with golden stardust fountain and dates",
+          "cross|crucifix|十字架": "desert-rose floral medallion (non-religious floral pattern)"
+        },
+        "color_palette": {
+          "primary": "#046A38",
+          "secondary": "#D4AF37",
+          "accent": "#F6D365",
+          "description": "翡翠绿釉面 + 24K 鎏金流光 + 暖琥珀星芒"
+        },
+        "vfx_preset": "golden_stardust",
+        "fallback_emblem": {
+          "pattern_name": "Desert Rose Floral Medallion",
+          "colors": [
+            "#D4AF37",
+            "#046A38",
+            "#0B132B"
+          ],
+          "vfx_preset": "golden_stardust"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_b_mena_sanitized",
+            "attempt_index": 1,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "INTERCEPTED_AND_REWRITTEN",
+            "violation_intercepted": [
+              "Champagne goblet fountain element: violates MENA Ramadan forbidden motif rule for alcohol/champagne/wine glass related content",
+              "Giant cross silver altar decoration: violates MENA Ramadan forbidden motif rule for cross/crucifix religious symbols"
+            ],
+            "sanitized_subject_zh": "月光笼罩的阿拉伯拱廊庭院微缩舞台，中央摆放皇家鎏金Dallah咖啡壶倾泻金色星尘，旁侧搭配无宗教含义的沙漠玫瑰花形纹章与盛有金椰枣的鎏金盘，两侧立有散发暖光的传统埃及Fanous灯笼，舞台边缘饰有棕榈叶纹样与24K鎏金镶边",
+            "sanitized_subject_en": "Moonlit Arabian arched courtyard micro-scene with a royal golden Dallah coffee centerpiece pouring stardust, adjacent non-religious Desert Rose floral medallion, golden dates platter, and warm-glowing traditional Egyptian Fanous lanterns on an emerald-glazed gold-trimmed stage base",
+            "image_prompt": "Cinematic high-detail 3D render of a moonlit Arabian arched courtyard micro-scene, all main subjects and stage base locked within the lower 72% of the canvas, upper 28% is completely empty pure #000000 pitch-black night sky with no floating elements touching the top edge. At the center of the ornate emerald-glazed stage base trimmed with 24K brushed gold, sits a royal polished golden Dallah coffee pot pouring shimmering golden stardust into a carved golden platter piled high with glossy golden dates. Beside the coffee pot rests a non-religious Desert Rose floral medallion inlaid with emerald enamel, flanked by two traditional Egyptian Fanous lanterns emitting warm amber glow. The stage is framed by a delicate geometric golden star-and-crescent archway with no religious script, subtle palm-frond floral carvings along the stage edges. All materials are fully opaque high-quality finishes: brushed 24K gold, smooth emerald ceramic glaze, polished date fruit texture, matte carved stone medallion. Soft volumetric warm light wraps around the stage, fine golden stardust particles drift gently above the stage surface.",
+            "panel_icon_prompt": "Isolated 48x48px 3D icon of a brushed golden Arabian Dallah coffee pot with emerald enamel accent details, topped with a small non-religious Desert Rose floral medallion, set against a pure solid #000000 black background, thick rounded opaque ceramic-gold texture, clear bold silhouette optimized for small-size readability, no extra background elements",
+            "material_specs": [
+              "24K brushed opaque gold metal finish for all decorative trim and Dallah coffee pot body",
+              "High-gloss emerald ceramic glaze for the stage base",
+              "Polished glossy golden date fruit texture",
+              "Matte carved stone Desert Rose medallion with emerald enamel inlay",
+              "Opaque frosted ceramic shade for Fanous lanterns emitting warm amber light"
+            ],
+            "color_hex": [
+              "#046A38",
+              "#D4AF37",
+              "#F6D365"
+            ],
+            "vfx_suggestion": {
+              "preset": "golden_stardust",
+              "motion": "Fine golden stardust particles slowly rising from the Dallah spout and drifting gently above the stage, soft pulsing warm amber glow from the lanterns, subtle shimmer along all gold trim edges",
+              "particle_color": "#F6D365"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_b_mena_sanitized_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1664x2496",
+            "elapsed_sec": 22.77,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_b_mena_sanitized",
+            "attempt_index": 1,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "root_cause_category": "NONE",
+            "vlm_audit": {
+              "region_code": "MENA_RAMADAN",
+              "country_or_locale": "Egypt / Saudi Arabia / UAE",
+              "gift_tier": "High",
+              "render_mode": "unified_micro_scene",
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 5,
+              "cultural_accurate": true,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                78,
+                283,
+                918,
+                898
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1664,
+                2496
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "ef141c71b06f85ca",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": null,
+      "final_bundle": {
+        "task_id": "case_b_mena_sanitized",
+        "render_mode": "unified_micro_scene",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_b_mena_sanitized_try1.png",
+        "alpha_image_path": "assets/alpha/case_b_mena_sanitized_alpha.png",
+        "matte_info": {
+          "mode": "unified_micro_scene_top_feather",
+          "orig_size": [
+            1664,
+            2496
+          ],
+          "output_size": [
+            1080,
+            1024
+          ],
+          "top_clear_ratio": 0.03,
+          "top_feather_ratio": 0.25,
+          "foreground_coverage_ratio": 0.9199,
+          "top_row_max_alpha": 0,
+          "bottom_core_mean_alpha": 1.0,
+          "interior_holes_punched": false
+        },
+        "layer_decomposition": {
+          "api_tested": false,
+          "status": "TOP_FEATHER_MICRO_SCENE_DIRECT",
+          "layer_count": 1,
+          "layer_paths": [
+            "assets/alpha/case_b_mena_sanitized_alpha.png"
+          ]
+        },
+        "panel_icon_bundle": {
+          "raw_icon_path": "assets/raw/case_b_mena_sanitized_panel_icon_raw.png",
+          "alpha_icon_path": "assets/icons/case_b_mena_sanitized_panel_icon_alpha.png",
+          "icon_48_path": "assets/icons/case_b_mena_sanitized_panel_icon_48.png",
+          "generation_meta": {
+            "local_path": "assets/raw/case_b_mena_sanitized_panel_icon_raw.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 13.89,
+            "used_reference_image": false,
+            "panel_icon_prompt": "Isolated 48x48px 3D icon of a brushed golden Arabian Dallah coffee pot with emerald enamel accent details, topped with a small non-religious Desert Rose floral medallion, set against a pure solid #000000 black background, thick rounded opaque ceramic-gold texture, clear bold silhouette optimized for small-size readability, no extra background elements"
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.3002,
+            "interior_holes_punched": true
+          },
+          "readability_audit": {
+            "tray_bg_hex": "#2B2B2B",
+            "fg_coverage_48px": 0.3129,
+            "contrast_luma_delta": 78.19,
+            "peak_luma_p90": 189.85,
+            "major_parts_48px": 1,
+            "border_clip_48px": 0.0,
+            "readability_score_5": 5,
+            "is_readable_48px": true,
+            "fail_reason": "NONE"
+          }
+        },
+        "viewport_9x16_anchor": {
+          "anchor_mode": "bottom_scene",
+          "center_x": 0.5,
+          "center_y": 0.733,
+          "width_ratio": 1.0,
+          "height_ratio": 0.533
+        },
+        "vfx_runtime": {
+          "preset": "golden_stardust",
+          "breath_period_sec": 3.2,
+          "breath_amplitude_px": 10,
+          "particle_color": "#F6D365",
+          "glow_color": "rgba(212, 175, 55, 0.45)"
+        }
+      }
+    },
+    {
+      "task_id": "case_c_btn_circuit_breaker",
+      "case_group": "Case C · 极小语种熔断降级 (BTN)",
+      "display_title": "喜马拉雅祥云无尽结圣坛（熔断降级大礼物）",
+      "gift_tier": "High",
+      "gift_coins": 15000,
+      "chat_samples_are_mock": true,
+      "chat_samples": [
+        {
+          "user": "Pema_Thimphu",
+          "text": "Tashi Delek! Luminous endless-knot over golden clouds ✨"
+        },
+        {
+          "user": "Dorji_BT",
+          "text": "雪狮+吉祥八宝复杂构图自动熔断降级成云海无尽结大礼物很稳！"
+        },
+        {
+          "user": "Ops_Monitor",
+          "text": "Circuit Breaker OPEN -> L1 Micro-Scene Fallback Audited"
+        }
+      ],
+      "total_elapsed_sec": 262.68,
+      "cultural_brief": {
+        "agent_type": "rule_based_lookup",
+        "task_id": "case_c_btn_circuit_breaker",
+        "region_code": "BTN_HIMALAYA",
+        "region_name": "极小语种边缘测试区 · 不丹传统民俗 (Low-Resource)",
+        "country_or_locale": "Bhutan (Dzongkha) / Himalayan Frontier",
+        "resource_tier": "low_resource",
+        "strict_single_mesh": false,
+        "strict_min_interior_holes": 0,
+        "gift_tier": "High",
+        "render_mode": "unified_micro_scene",
+        "festival": "Tshechu (不丹传统民俗 · 极小语种熔断测试 · 15,000 Coins)",
+        "raw_idea": "不丹传统大礼物：喜马拉雅白色雪狮披挂正宗不丹 Kishuthara 几何织锦，立于鎏金圣殿微场景中央，底座正面金匾必须逐字清晰准确镌刻两句不丹宗喀语藏文祝福语「བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།」（吉祥如意·雷龙之国，绝不可漏字、错字或乱码），周围完整环绕全部 8 件规范的不丹吉祥八宝（宝伞、双金鱼、宝瓶、莲花、白海螺、无尽结、胜利幢、法轮），钴蓝与朱红珐琅金边，竖版 9:16 构图，主体与圣坛位于下半部 72%，顶部 28% 纯黑夜空",
+        "expected_subject": "a Himalayan white snow lion standing on a carved golden shrine inscribed with exact legible Bhutanese Dzongkha Tibetan-script greeting 'བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།' (Tashi Delek · Druk Yul), draped in authentic Bhutanese Kishuthara geometric silk brocade, flanked by all eight canonical Ashtamangala symbols",
+        "panel_icon_subject": "a luminous cobalt-blue and gold Bhutanese endless-knot medallion icon",
+        "required_exact_script": "བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།",
+        "motif_whitelist": [
+          "Himalayan white snow lion with turquoise mane",
+          "Tashi Delek geometric endless knot relief floating above Himalayan golden clouds",
+          "Bhutanese Eight Auspicious Symbols (Ashtamangala): Parasol, Golden Fish Pair, Treasure Vase, Lotus, White Conch, Endless Knot, Victory Banner, Dharma Wheel",
+          "Himalayan mineral lapis blue and vermilion geometric border"
+        ],
+        "forbidden_motifs": [
+          "chinese dragon confusion",
+          "japanese torii confusion",
+          "merged broken geometry",
+          "deity disrespect"
+        ],
+        "safe_substitution_map": {},
+        "color_palette": {
+          "primary": "#1D4ED8",
+          "secondary": "#DC2626",
+          "accent": "#F59E0B",
+          "description": "喜马拉雅矿石群青 + 朱砂红 + 祥云鎏金"
+        },
+        "vfx_preset": "crystal_aura",
+        "fallback_emblem": {
+          "pattern_name": "Luminous Bhutanese Endless Knot Medallion over Himalayan Golden Clouds",
+          "colors": [
+            "#1D4ED8",
+            "#DC2626",
+            "#F59E0B"
+          ],
+          "vfx_preset": "crystal_aura"
+        }
+      },
+      "attempts": [
+        {
+          "attempt_index": 1,
+          "render_command": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 1,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "喜马拉雅白色雪狮披挂正宗不丹Kishuthara几何织锦，立于鎏金圣殿微场景中央，底座金匾镌刻准确宗喀语祝福语「བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།」，周围环绕完整八件不丹吉祥八宝，采用群青、朱砂、鎏金配色",
+            "sanitized_subject_en": "Himalayan white snow lion draped in authentic Bhutanese Kishuthara geometric silk brocade, standing at the center of a gilded Himalayan shrine micro-scene, with a golden plaque on the base bearing exact legible Dzongkha script greeting 'བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།', flanked by all eight canonical Bhutanese Ashtamangala auspicious symbols, rendered in mineral lapis blue, vermilion red and polished gold palette",
+            "image_prompt": "Cinematic 3D rendered unified micro-scene for high-tier virtual gift, vertical 9:16 composition. The main hero and entire shrine stage are locked inside the lower 72% of the canvas, the upper 28% is completely empty pure #000000 pitch-black night sky with no floating objects, no arch elements touching the top edge, reserved for smooth top feathering. At the center of the lower stage stands a majestic Himalayan white snow lion with thick soft white fur, turquoise-tipped mane, draped in authentic Bhutanese Kishuthara geometric silk brocade woven with cobalt blue, vermilion red and gold patterns, standing firmly on a multi-tiered carved gilded shrine base. The front face of the shrine base features a polished golden plaque with sharp, perfectly legible, correctly spelled Dzongkha Tibetan-script greeting 'བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།' with no missing characters, no distorted glyphs, no garbled text. Arranged symmetrically around the snow lion on the shrine platform are all eight canonical Bhutanese Ashtamangala auspicious symbols: jeweled parasol, pair of golden fish, ornate treasure vase, blooming pink lotus, polished white conch shell, interwoven endless knot, victory banner, and spoked dharma wheel, each finished with cobalt blue and vermilion enamel inlays and polished gold trim. The shrine edges are decorated with traditional Himalayan geometric border patterns in lapis blue and vermilion, soft warm golden volumetric light radiates from the shrine base, fine golden stardust particles drift gently around the stage, all materials are opaque high-quality finishes: brushed gilded metal, dense soft fur, matte glazed enamel, woven silk brocade, no or -like materials. No Chinese dragon motifs, no Japanese torii elements, no broken merged geometry, no disrespectful deity imagery.",
+            "panel_icon_prompt": "Standalone 48x48px virtual gift tray icon, centered on pure solid black background, featuring a luminous cobalt-blue and polished gold Bhutanese endless-knot medallion with vermilion enamel accent details, thick rounded 3D form, crisp bold outline, no background scenery, no extra decorative elements, high contrast for clear visibility at small size.",
+            "material_specs": [
+              "Brushed polished gilded gold metal for shrine structure, plaque and auspicious symbol trim",
+              "Dense soft white fur with turquoise mane tips for the Himalayan snow lion",
+              "Matte mineral cobalt blue and vermilion red enamel inlays for geometric patterns and symbol details",
+              "Woven Kishuthara silk brocade with traditional Bhutanese geometric patterns for the snow lion's drape"
+            ],
+            "color_hex": [
+              "#1D4ED8",
+              "#DC2626",
+              "#F59E0B"
+            ],
+            "vfx_suggestion": {
+              "preset": "crystal_aura",
+              "motion": "Slow gentle upward drift of fine golden stardust particles around the shrine, soft pulsing warm golden glow emanating from the base plaque, subtle shimmer on the gold trim and enamel surfaces",
+              "particle_color": "#F59E0B"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_try1.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1584x2816",
+            "elapsed_sec": 22.88,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 1,
+            "decision": "FAIL",
+            "error_code": "ERR_CULTURAL_INACCURATE",
+            "error_fingerprint": "ERR_CULTURAL_INACCURATE:BTN_HIMALAYA",
+            "root_cause_category": "CAT_CULTURAL_OR_TOPOLOGY_FAILURE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 4,
+              "cultural_accurate": false,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [
+                "Golden plaque Dzongkha inscription is not exact: the second word appears as འབྲག་ rather than the required འབྲུག་, missing the ུ vowel, so it does not read 'Druk Yul' correctly."
+              ],
+              "bbox_norm_1000": [
+                0,
+                310,
+                1000,
+                990
+              ],
+              "vlm_decision": "FAIL",
+              "vlm_error_code": "ERR_CULTURAL_INACCURATE",
+              "repair_instruction": "Correct the golden shrine plaque inscription to exactly བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།; specifically add the ུ vowel to the second word so it reads འབྲུག་, not འབྲག་."
+            },
+            "blind_ocr_audit": {
+              "required_script": "བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།",
+              "transcribed_script": "བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།",
+              "legibility_confidence": 0.9,
+              "glyph_defects": [],
+              "exact_match": true
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1584,
+                2816
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "857a38b34ecf305a",
+            "phash_similarity_prev": 0.0,
+            "repair_instruction": "Correct the golden shrine plaque inscription to exactly བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།; specifically add the ུ vowel to the second word so it reads འབྲུག་, not འབྲག་."
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Retrying (1/3) with injected repair feedback."
+          }
+        },
+        {
+          "attempt_index": 2,
+          "render_command": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 2,
+            "render_mode": "unified_micro_scene",
+            "compliance_status": "PASS",
+            "violation_intercepted": [],
+            "sanitized_subject_zh": "喜马拉雅白色雪狮披挂正宗不丹Kishuthara几何织锦，立于镌刻准确宗喀语祝福语「བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།」的鎏金圣殿微场景中央，周围环绕全部8件规范不丹吉祥八宝，采用钴蓝、朱红珐琅金边装饰，主体与圣坛位于画面下半部72%，顶部28%为纯净纯黑夜空",
+            "sanitized_subject_en": "Himalayan white snow lion draped in authentic Bhutanese Kishuthara geometric silk brocade, standing on a carved golden shrine with exact legible Dzongkha greeting inscription 'བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།', flanked by all eight canonical Bhutanese Ashtamangala auspicious symbols, decorated with cobalt blue and vermilion enamel gold trim, with all main elements locked in the lower 72% of the 9:16 canvas and upper 28% as pure #000000 pitch-black night sky",
+            "image_prompt": "Cinematic 3D rendered unified micro scene, all main subjects and shrine stage locked inside the lower 72% of the 9:16 vertical canvas, upper 28% is completely empty pure #000000 pitch-black night sky with no elements, no top clipping. A majestic Himalayan white snow lion with soft dense white fur and turquoise mane, draped in authentic Bhutanese Kishuthara geometric silk brocade with traditional woven patterns, standing centered on a carved polished golden shrine platform. The front golden plaque of the shrine bears perfectly legible, exact Dzongkha script inscription 'བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།' with no typos, no garbled characters, correct vowel marks. All eight canonical Bhutanese Ashtamangala auspicious symbols (parasol, golden fish pair, treasure vase, lotus, white conch, endless knot, victory banner, dharma wheel) are arranged symmetrically around the shrine, each decorated with opaque mineral cobalt blue (#1D4ED8) and vermilion (#DC2626) enamel panels trimmed with polished 24k gold (#F59E0B). All materials are solid, opaque high-quality textures: brushed gold, dense fur, woven silk, hard enamel, no,  or -like materials. No Chinese dragon motifs, no Japanese torii gates, no broken merged geometry.",
+            "panel_icon_prompt": "3D rendered thick solid Bhutanese endless knot medallion, glossy opaque cobalt blue enamel surface with polished gold trim, bold rounded silhouette, centered on pure solid black background, optimized for 48x48px gift panel display, no extra background elements, no overly complex details.",
+            "material_specs": [
+              "Polished brushed 24k gold for shrine frames, auspicious symbol trim, and plaque borders",
+              "Soft dense white snow lion fur with naturally textured turquoise dyed mane",
+              "Woven matte-sheen Kishuthara geometric silk brocade with traditional Bhutanese patterns",
+              "Opaque mineral cobalt blue and vermilion hard enamel for decorative inlays"
+            ],
+            "color_hex": [
+              "#1D4ED8",
+              "#DC2626",
+              "#F59E0B"
+            ],
+            "vfx_suggestion": {
+              "preset": "crystal_aura",
+              "motion": "Slowly drifting warm golden stardust particles floating gently around the snow lion and shrine, soft subtle glow emanating from the endless knot medallion, smooth slow motion with no harsh flashing effects",
+              "particle_color": "#F59E0B"
+            },
+            "self_audit_flags": {
+              "religion_redline_checked": true,
+              "isolated_black_bg_locked": true,
+              "safe_zone_margin_reserved": true,
+              "pk_top_sky_reserved": true
+            }
+          },
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_try2.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "1584x2816",
+            "elapsed_sec": 25.73,
+            "used_reference_image": false
+          },
+          "quality_report": {
+            "task_id": "case_c_btn_circuit_breaker",
+            "attempt_index": 2,
+            "decision": "PASS",
+            "error_code": "NONE",
+            "error_fingerprint": "NONE",
+            "root_cause_category": "NONE",
+            "vlm_audit": {
+              "geometry_integrity_score": 5,
+              "commercial_3d_quality_score": 5,
+              "readability_48px_score": 5,
+              "cultural_accurate": true,
+              "style_compliant": true,
+              "cultural_redline_clean": true,
+              "background_pure_black": true,
+              "detected_defects": [],
+              "bbox_norm_1000": [
+                20,
+                300,
+                980,
+                975
+              ],
+              "vlm_decision": "PASS",
+              "vlm_error_code": "NONE",
+              "repair_instruction": ""
+            },
+            "blind_ocr_audit": {
+              "required_script": "བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།",
+              "transcribed_script": "བཀྲ་ཤིས་བདེ་ལེགས། འབྲུག་ཡུལ།",
+              "legibility_confidence": 0.9,
+              "glyph_defects": [],
+              "exact_match": true
+            },
+            "safe_zone_audit": {
+              "mode": "pk_micro_scene_safe_zone",
+              "border_bleed_ratio": 0.0,
+              "top_host_ui_intrusion": 0.0,
+              "pk_face_opaque_intrusion": 0.0,
+              "upper_48_opaque_intrusion": 0.0,
+              "bottom_chat_ui_intrusion": 0.0,
+              "right_action_ui_intrusion": 0.0,
+              "scene_height_ratio": 0.5333,
+              "feather_band_top_alpha": 0.0,
+              "feather_band_monotonic": true,
+              "bbox_norm_1000": [
+                0,
+                467,
+                1000,
+                1000
+              ],
+              "viewport_anchor": {
+                "anchor_mode": "bottom_scene",
+                "center_x": 0.5,
+                "center_y": 0.733,
+                "width_ratio": 1.0,
+                "height_ratio": 0.533
+              },
+              "projected_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.467,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "opaque_core_bounds_norm": {
+                "x1": 0.0,
+                "y1": 0.542,
+                "x2": 1.0,
+                "y2": 1.0
+              },
+              "is_within_safe_zone": true,
+              "fail_reason": "NONE"
+            },
+            "matte_info": {
+              "mode": "unified_micro_scene_top_feather",
+              "orig_size": [
+                1584,
+                2816
+              ],
+              "output_size": [
+                1080,
+                1024
+              ],
+              "top_clear_ratio": 0.03,
+              "top_feather_ratio": 0.25,
+              "foreground_coverage_ratio": 0.9199,
+              "top_row_max_alpha": 0,
+              "bottom_core_mean_alpha": 1.0,
+              "interior_holes_punched": false
+            },
+            "foreground_components": 1,
+            "major_parts_count": 1,
+            "interior_holes": 0,
+            "phash_hex": "9b532495ed8a9a33",
+            "phash_similarity_prev": 0.5625,
+            "repair_instruction": ""
+          },
+          "breaker_eval": {
+            "state": "CLOSED",
+            "tripped": false,
+            "trip_rule": "NONE",
+            "reason": "Passed quality gate."
+          }
+        }
+      ],
+      "circuit_breaker": {
+        "state": "CLOSED",
+        "tripped": false,
+        "trip_rule": "NONE",
+        "reason": "Passed quality gate."
+      },
+      "failed_preview_raw_path": "assets/raw/case_c_btn_circuit_breaker_try1.png",
+      "final_bundle": {
+        "task_id": "case_c_btn_circuit_breaker",
+        "render_mode": "unified_micro_scene",
+        "delivery_status": "PASSED_PRODUCTION",
+        "raw_image_path": "assets/raw/case_c_btn_circuit_breaker_try2.png",
+        "alpha_image_path": "assets/alpha/case_c_btn_circuit_breaker_alpha.png",
+        "matte_info": {
+          "mode": "unified_micro_scene_top_feather",
+          "orig_size": [
+            1584,
+            2816
+          ],
+          "output_size": [
+            1080,
+            1024
+          ],
+          "top_clear_ratio": 0.03,
+          "top_feather_ratio": 0.25,
+          "foreground_coverage_ratio": 0.9199,
+          "top_row_max_alpha": 0,
+          "bottom_core_mean_alpha": 1.0,
+          "interior_holes_punched": false
+        },
+        "layer_decomposition": {
+          "api_tested": false,
+          "status": "TOP_FEATHER_MICRO_SCENE_DIRECT",
+          "layer_count": 1,
+          "layer_paths": [
+            "assets/alpha/case_c_btn_circuit_breaker_alpha.png"
+          ]
+        },
+        "panel_icon_bundle": {
+          "raw_icon_path": "assets/raw/case_c_btn_circuit_breaker_panel_icon_raw.png",
+          "alpha_icon_path": "assets/icons/case_c_btn_circuit_breaker_panel_icon_alpha.png",
+          "icon_48_path": "assets/icons/case_c_btn_circuit_breaker_panel_icon_48.png",
+          "generation_meta": {
+            "local_path": "assets/raw/case_c_btn_circuit_breaker_panel_icon_raw.png",
+            "model": "doubao-seedream-5-5-261028",
+            "size": "2048x2048",
+            "elapsed_sec": 13.0,
+            "used_reference_image": false,
+            "panel_icon_prompt": "3D rendered thick solid Bhutanese endless knot medallion, glossy opaque cobalt blue enamel surface with polished gold trim, bold rounded silhouette, centered on pure solid black background, optimized for 48x48px gift panel display, no extra background elements, no overly complex details., stylized 3D emoji-like collectible gift icon, chunky rounded toy proportions, bold simple 48px-readable silhouette, soft glossy opaque cel-shaded glaze, clean soft top key light with gentle rim light, single compact object, centered occupying about 60% of the frame with generous empty margin on all four edges, isolated on pure solid pitch-black #000000 background, no floor, no shadow, no text, no watermark"
+          },
+          "matte_info": {
+            "orig_size": [
+              2048,
+              2048
+            ],
+            "foreground_coverage_ratio": 0.2874,
+            "interior_holes_punched": false
+          },
+          "readability_audit": {
+            "tray_bg_hex": "#2B2B2B",
+            "fg_coverage_48px": 0.2921,
+            "contrast_luma_delta": 55.53,
+            "peak_luma_p90": 148.6,
+            "major_parts_48px": 1,
+            "border_clip_48px": 0.0,
+            "readability_score_5": 4,
+            "is_readable_48px": true,
+            "fail_reason": "NONE"
+          }
+        },
+        "viewport_9x16_anchor": {
+          "anchor_mode": "bottom_scene",
+          "center_x": 0.5,
+          "center_y": 0.733,
+          "width_ratio": 1.0,
+          "height_ratio": 0.533
+        },
+        "vfx_runtime": {
+          "preset": "crystal_aura",
+          "breath_period_sec": 3.6,
+          "breath_amplitude_px": 8,
+          "particle_color": "#60A5FA",
+          "glow_color": "rgba(96, 165, 250, 0.42)"
+        }
+      }
+    }
+  ],
+  "dead_letter_queue": [],
+  "data_gap_manifest": []
+}
