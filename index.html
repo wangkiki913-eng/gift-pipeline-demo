@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>礼物素材生产台 · 多 Agent 管线演示</title>
-  <meta name="claude:search" content="一个多 Agent 礼物素材生产平台的演示页。可以下单生成直播礼物，逐步查看 4 个 Agent 的输入输出、每一轮生成图和质检结论、断路器何时停止重试，以及在 9:16 手机画面里验收礼物是否挡住主播脸。白底界面，左侧任务列表，右侧流程详情，另有人工兜底页面。" />
+  <meta name="claude:search" content="一个多 Agent 礼物素材生产平台的演示页。可以下单生成直播礼物，逐步查看 4 个 Agent 的输入输出、每一轮生成图和质检结论、断路器何时停止重试，以及在 9:16 手机画面里验收礼物是否挡住主播脸。白底界面，左侧任务列表，右侧流程详情，另有人工处理页面，支持批量下单。" />
   <link rel="stylesheet" href="static/app.css" />
 </head>
 <body>
@@ -17,7 +17,7 @@
       </div>
       <nav class="tabs" id="tabs">
         <a href="#produce" data-v="produce">生产</a>
-        <a href="#human" data-v="human">人工兜底 <i class="dot-count" id="humanCount" hidden></i></a>
+        <a href="#human" data-v="human">人工处理 <i class="dot-count" id="humanCount" hidden></i></a>
         <a href="#about" data-v="about">怎么运作</a>
       </nav>
       <span class="mode" id="modePill">连接中…</span>
@@ -29,7 +29,7 @@
   <!-- ========== 生产 ========== -->
   <main class="view" id="v-produce">
     <aside class="side">
-      <button class="btn primary full" id="btnNew">+ 新建礼物任务</button>
+      <div class="new-btns"><button class="btn primary" id="btnNew">+ 新建礼物</button><button class="btn" id="btnBatch">批量下单</button></div>
       <div class="side-filter" id="sideFilter">
         <button class="chip on" data-f="all">全部</button>
         <button class="chip" data-f="pass">通过</button>
@@ -43,15 +43,15 @@
     </section>
   </main>
 
-  <!-- ========== 人工兜底 ========== -->
+  <!-- ========== 人工处理 ========== -->
   <main class="view" id="v-human" hidden>
     <div class="page">
       <h1 class="h1">AI 搞不定时，交给人</h1>
       <p class="lead">同一个问题反复出现、或者耗时超过预算，断路器就会停止重试，避免算力空转。之后分三步收尾：</p>
       <ol class="flow3">
         <li><b>停下来</b><span>断路器打开，这一单不再自动重试</span></li>
-        <li><b>人接手这一单</b><span>设计师修图或重做，兜底图没过质检就绝不交付</span></li>
-        <li><b>补数据，再试 1 单</b><span>补齐缺的素材后试跑 1 单，通过才恢复自动生产</span></li>
+        <li><b>人接手这一单</b><span>这一单不自动交付，转给设计师修图或重做</span></li>
+        <li><b>记录缺什么数据，补齐后试跑 1 单</b><span>系统自动记下模型画不对的东西；补齐数据、微调模型后试跑 1 单，通过才恢复这个地区的自动生产</span></li>
       </ol>
 
       <h2 class="h2">各地区状态</h2>
@@ -82,6 +82,42 @@
       <h2 id="drawerTitle">新建礼物任务</h2>
       <button class="icon-btn" id="btnCloseDrawer" aria-label="关闭">×</button>
     </div>
+    <div class="drawer-tabs" id="drawerTabs" role="tablist">
+      <button type="button" data-t="single" class="on" role="tab">单个下单</button>
+      <button type="button" data-t="batch" role="tab">批量下单</button>
+    </div>
+    <form id="batchForm" class="drawer-body" hidden>
+      <label class="field">
+        <span class="lbl">每行一单，可写成「地区 | 需求」</span>
+        <textarea id="bLines" rows="9" placeholder="日本 | 京都樱花季高价礼物，朱红鸟居和金色纸鹤&#10;墨西哥 | 亡灵节万寿菊灵兽&#10;泰国 | 泼水节祥瑞白象圣池&#10;巴西 | 狂欢节羽毛舞者大礼物"></textarea>
+        <span class="hint"><button type="button" class="linkbtn" id="bSample">填入示例</button> · 一次最多 20 单，<span id="bCount">0</span> 单</span>
+      </label>
+      <div class="field">
+        <span class="lbl">礼物档位（整批相同）</span>
+        <div class="seg" id="bTier">
+          <button type="button" data-v="High" class="on">大礼物<small>完整小场景</small></button>
+          <button type="button" data-v="Mid">中档<small>小场景</small></button>
+          <button type="button" data-v="Micro">小礼物<small>单个图标</small></button>
+        </div>
+      </div>
+      <label class="field" id="bModeField"><span class="lbl">运行方式</span>
+        <select id="bMode">
+          <option value="live_ark">真实生成（调用火山方舟）</option>
+          <option value="offline_mock_test">离线试跑（不调用模型，用来检查排队流程）</option>
+        </select>
+      </label>
+      <div class="box-note">
+        <b>批量怎么跑</b>
+        <ul><li>同时最多生产 2 单，其余排队，避免一次把模型接口打满。</li>
+        <li>每一单都单独走 4 个 Agent 和断路器，互不影响。</li>
+        <li>某个地区熔断后，这一批里这个地区剩下的单自动暂停、不再消耗算力，等试跑通过再生产。</li></ul>
+      </div>
+      <div class="notice" id="batchNotice" hidden></div>
+      <div class="drawer-foot">
+        <button type="submit" class="btn primary" id="btnBatchSubmit">开始批量生产</button>
+        <span class="hint" id="batchHint"></span>
+      </div>
+    </form>
     <form id="newForm" class="drawer-body">
       <div class="field">
         <span class="lbl">从例子开始</span>

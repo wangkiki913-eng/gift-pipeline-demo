@@ -9,7 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const S = { mode: null, boot: null, sel: null, filter: "all", view: "produce", replay: null, poll: null, preset: null, tier: "High", zone: true };
+const S = { mode: null, boot: null, sel: null, filter: "all", view: "produce", replay: null, poll: null, preset: null, tier: "High", btier: "High", zone: true };
 
 /* ---------- 文案：把内部代码翻译成人话 ---------- */
 const ERR = {
@@ -65,19 +65,20 @@ function media(u) {
 }
 const tryImg = (a) => media(a?.generation_meta?.raw_url || a?.generation_meta?.local_path);
 function verdict(r) {
-  if (r.status === "running" || r.status === "queued") return { k: "run", t: "生产中", f: "run" };
+  if (r.status === "queued") return { k: "run", t: "排队中", f: "run" };
+  if (r.status === "running") return { k: "run", t: "生产中", f: "run" };
+  if (r.status === "held") return { k: "warn", t: "地区已熔断 · 暂停", f: "stop" };
   if (r.status === "failed") return { k: "bad", t: "运行出错", f: "stop" };
   const ds = r.final_bundle?.delivery_status;
   const n = (r.attempts || []).length;
   if (ds === "PASSED_PRODUCTION") return n > 1 ? { k: "ok", t: `第 ${n} 轮通过`, f: "retry" } : { k: "ok", t: "一次通过", f: "pass" };
-  if (ds && ds.startsWith("FALLBACK") && !ds.includes("REJECTED")) return { k: "warn", t: "兜底图交付", f: "stop" };
   return { k: "bad", t: "熔断 · 转人工", f: "stop" };
 }
 function cover(r) {
   const fb = r.final_bundle;
   if (fb?.alpha_url) return media(fb.alpha_url);
   const a = (r.attempts || []).slice(-1)[0];
-  return tryImg(a) || media(r.fallback_image_url);
+  return tryImg(a) || "";
 }
 function regionName(r) {
   return r.cultural_brief?.region_name || S.boot?.region_breakers?.[r.region_code]?.region_name || r.region_code || "识别中";
@@ -127,6 +128,7 @@ async function boot() {
     b.hidden = false;
     b.innerHTML = `这是在线演示版：列表里都是<b>真实跑过的记录</b>，可以回放每一步。为了不把模型 API Key 放到公开网页上，这里不会实时生成新图；本地运行平台即可实时生成（见「怎么运作」）。`;
     $("#modeField").hidden = true;
+    $("#bModeField").hidden = true;
   }
   S.sel = S.boot.runs[0]?.run_id;
   renderPresets();
@@ -147,31 +149,60 @@ function route() {
 window.addEventListener("hashchange", route);
 
 /* ---------- 列表 ---------- */
+function batchOf(id) { return (S.boot.batches || []).find((b) => b.batch_id === id); }
 function groupOf(r) {
-  if (r.source === "v4_baseline") return "批量测试用例";
+  if (r.batch_id && batchOf(r.batch_id)) return "b:" + r.batch_id;
   if (r.source === "historical_run4_archive") return "历史证据";
   return "平台上跑过的单子";
 }
-function renderList() {
-  const runs = S.boot.runs.filter((r) => S.filter === "all" || verdict(r).f === S.filter);
-  let html = "", last = "";
-  for (const r of runs) {
-    const g = groupOf(r);
-    if (g !== last) { html += `<div class="group-h">${esc(g)}</div>`; last = g; }
+function batchStats(b) {
+  const rs = ((b && b.run_ids) || []).map(runById).filter(Boolean);
+  const c = { total: rs.length, ok: 0, human: 0, held: 0, run: 0, sec: 0 };
+  for (const r of rs) {
     const v = verdict(r);
-    html += `<button class="run ${r.run_id === S.sel ? "on" : ""}" data-id="${esc(r.run_id)}">
-      <span class="th" style="background-image:url('${esc(cover(r))}')"></span>
+    c.sec += Number(r.total_elapsed_sec) || 0;
+    if (v.k === "ok") c.ok++;
+    else if (r.status === "held") c.held++;
+    else if (v.k === "run") c.run++;
+    else c.human++;
+  }
+  return c;
+}
+const statsText = (st) => `${st.total} 单 · 通过 ${st.ok}${st.human ? ` · 转人工 ${st.human}` : ""}${st.held ? ` · 暂停 ${st.held}` : ""}${st.run ? ` · 进行中 ${st.run}` : ""}`;
+function runBtn(r, inBatch) {
+  const v = verdict(r);
+  return `<button class="run ${r.run_id === S.sel ? "on" : ""}${inBatch ? " in-batch" : ""}" data-id="${esc(r.run_id)}">
+      <span class="th" style="background-image:url('${esc(cover(r))}')">${inBatch ? `<i class="idx">${esc(r.batch_index)}</i>` : ""}</span>
       <span><b>${esc(r.display_title || "未命名礼物")}</b>
       <span class="meta"><span class="tag ${v.k}"><i></i>${esc(v.t)}</span>${esc(TIER[r.gift_tier] || "")}</span></span>
     </button>`;
+}
+function renderList() {
+  const runs = S.boot.runs.filter((r) => S.filter === "all" || verdict(r).f === S.filter);
+  const groups = [], at = {};
+  for (const r of runs) {
+    const g = groupOf(r);
+    if (!(g in at)) { at[g] = groups.length; groups.push({ g, items: [] }); }
+    groups[at[g]].items.push(r);
+  }
+  let html = "";
+  for (const { g, items } of groups) {
+    const isB = g.startsWith("b:");
+    if (isB) {
+      const b = batchOf(g.slice(2));
+      items.sort((x, y) => (x.batch_index || 0) - (y.batch_index || 0));
+      html += `<button class="batch-h ${S.sel === "batch:" + b.batch_id ? "on" : ""}" data-batch="${esc(b.batch_id)}"><b>${esc(b.title || "批量下单")}</b><span>${esc(statsText(batchStats(b)))}</span></button>`;
+    } else html += `<div class="group-h">${esc(g)}</div>`;
+    for (const r of items) html += runBtn(r, isB);
   }
   $("#runList").innerHTML = html || `<div class="empty">这个筛选下没有单子</div>`;
 }
 $("#runList").addEventListener("click", (e) => {
-  const b = e.target.closest(".run");
+  const bh = e.target.closest(".batch-h");
+  const b = bh || e.target.closest(".run");
   if (!b) return;
   stopReplay();
-  S.sel = b.dataset.id;
+  S.sel = bh ? "batch:" + bh.dataset.batch : b.dataset.id;
   renderList();
   renderDetail();
   if (innerWidth < 1100) $("#detail").scrollIntoView({ behavior: "smooth" });
@@ -237,7 +268,40 @@ $("#detail").addEventListener("click", (e) => {
   if (act.dataset.act === "json") downloadJSON(r);
 });
 
+function renderBatch(id) {
+  const b = batchOf(id);
+  const box = $("#detail");
+  if (!b) { box.innerHTML = `<div class="empty">找不到这一批。</div>`; return; }
+  const st = batchStats(b);
+  const done = st.total - st.run;
+  const rs = (b.run_ids || []).map(runById).filter(Boolean).sort((x, y) => (x.batch_index || 0) - (y.batch_index || 0));
+  const cli = b.source === "cli";
+  const rows = rs.map((r) => {
+    const v = verdict(r);
+    return `<tr data-open="${esc(r.run_id)}" tabindex="0"><td class="num">${esc(r.batch_index)}</td>
+      <td><span class="bt-name"><span class="bt-th" style="background-image:url('${esc(cover(r))}')"></span>${esc(r.display_title || "未命名礼物")}</span></td>
+      <td>${esc(regionName(r))}</td><td><span class="tag ${v.k}"><i></i>${esc(v.t)}</span></td>
+      <td class="num">${esc((r.attempts || []).length || "—")}</td><td class="num">${r.total_elapsed_sec ? esc(sec(r.total_elapsed_sec)) : "—"}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<div class="d-head"><div class="grow"><h1>${esc(b.title || "批量下单")}</h1>
+    <div class="d-meta"><span class="tag">${esc(statsText(st))}</span>
+    <span class="tag">${cli ? "命令行按清单逐单执行" : "同时最多 2 单，其余排队"}</span>
+    ${st.sec ? `<span class="tag num">各单用时合计 ${esc(sec(st.sec))}</span>` : ""}</div></div></div>
+    <div class="bprog" aria-label="完成进度"><i style="width:${st.total ? Math.round((done / st.total) * 100) : 0}%"></i></div>
+    <section class="sec"><div class="sec-h"><h2>这一批的每一单</h2><span class="who">点一行查看这一单的 4 个 Agent</span></div>
+    <div class="tbl-wrap"><table class="btable"><thead><tr><th>#</th><th>礼物</th><th>地区</th><th>结果</th><th>轮数</th><th>用时</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted" style="margin-top:12px">每一单都单独走 4 个 Agent 和断路器，互不影响；某个地区熔断后，同一批里这个地区剩下的单自动暂停、不消耗算力。${cli ? "这一批是命令行管线 <code>python3 src/pipeline.py</code> 按同一张任务清单跑出来的。" : ""}</p></section>`;
+}
+function openFromRow(tr) {
+  S.sel = tr.dataset.open;
+  renderList();
+  renderDetail();
+}
+$("#detail").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-open]"); if (tr) openFromRow(tr); });
+$("#detail").addEventListener("keydown", (e) => { const tr = e.target.closest("tr[data-open]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFromRow(tr); } });
+
 function renderDetail() {
+  if (String(S.sel || "").startsWith("batch:")) return renderBatch(S.sel.slice(6));
   const r = runById(S.sel);
   const box = $("#detail");
   if (!r) { box.innerHTML = `<div class="empty">左侧选一个单子，或者新建一个任务。</div>`; return; }
@@ -339,13 +403,19 @@ function secDeliver(r) {
   const fb = r.final_bundle;
   const v = verdict(r);
   if (!fb || v.k === "bad") {
-    const fbImg = media(r.fallback_image_url || (S.boot.dlq || []).find((d) => d.run_id === r.run_id)?.fallback_image_url);
+    if (r.status === "held") return `<section class="sec" id="s-agent4"><div class="sec-h"><h2>④ 交付</h2><span class="who">这一单暂停了</span></div>
+      <div class="no-deliver one"><div><p>这一单所在的地区已经熔断，所以它<b>没有开始生产</b>，也没有消耗算力。</p>
+      <p>等这个地区补齐数据、试跑 1 单通过后，再重新提交即可。</p>
+      <button class="btn dark" data-act="tohuman">去看地区状态 →</button></div></div></section>`;
     if (!r.attempts?.length) return "";
+    const lastImg = tryImg(r.attempts.slice(-1)[0]);
     return `<section class="sec" id="s-agent4"><div class="sec-h"><h2>④ 交付</h2><span class="who">这一单没有自动交付</span></div>
-      <div class="no-deliver">${fbImg ? `<div class="rejected"><img src="${esc(fbImg)}" alt="兜底图"><div class="stamp">兜底图也没过质检 · 不交付</div></div>` : "<div></div>"}
-      <div><p>断路器停下后，系统先试了一张“保底”的通用徽章图。它同样要过质检，没过就绝不上线，直接转给人。</p>
-      <p>这一单已经进入<b>人工兜底</b>：设计师接手这一单，同时记录这个地区缺什么数据，补齐后试跑 1 单再恢复自动生产。</p>
-      <button class="btn dark" data-act="tohuman">去人工兜底处理 →</button></div></div></section>`;
+      <div class="no-deliver">${lastImg ? `<div class="rejected"><img src="${esc(lastImg)}" alt="最后一轮生成图"><div class="stamp">最后一轮没过质检 · 不交付</div></div>` : "<div></div>"}
+      <div><p>断路器停下后，这一单<b>不会自动交付任何图</b>，直接转给人：</p>
+      <ol class="mini-steps"><li>设计师接手这一单，修图或重做；失败的图和每一轮的问题一起交过去。</li>
+      <li>系统自动记录这个地区缺什么数据（模型反复画不对的东西）。</li>
+      <li>补齐数据、微调模型后试跑 1 单，通过才恢复这个地区的自动生产。</li></ol>
+      <button class="btn dark" data-act="tohuman">去人工处理 →</button></div></div></section>`;
   }
   const last = (r.attempts || []).slice(-1)[0] || {};
   const sz = last.quality_report?.safe_zone_audit || {};
@@ -421,7 +491,7 @@ function replayScript(r) {
     out.push({ node: "done", k: "ok", t: `完成，可以上线（真实总用时 ${sec(r.total_elapsed_sec)}）`, d: 500 });
   } else {
     if (!r.circuit_breaker?.tripped) out.push({ node: "human", k: "bad", t: "停止自动重试", d: 600 });
-    out.push({ node: "human", k: "bad", t: "兜底图也没过质检 → 不交付，转人工处理", d: 800 });
+    out.push({ node: "human", k: "bad", t: "不自动交付，转人工处理；同时记录这个地区缺什么数据", d: 800 });
   }
   return out;
 }
@@ -465,7 +535,7 @@ function presets() {
   const idea = (id, fb) => (String(g(id)?.raw_idea || g(id)?.cultural_brief?.raw_idea || fb).split(" | ")[0]);
   return [
     { id: "jp", t: "京都樱花季", s: "一次通过", run: "run_143031_a9de7e", tier: "High", idea: idea("run_143031_a9de7e", "给日本京都樱花季做一个高价大礼物") },
-    { id: "br", t: "巴西狂欢节", s: "规则打架，第 3 轮才过", run: "run_213753_d86b6f", tier: "High", idea: idea("run_213753_d86b6f", "给巴西做一个高价礼物") },
+    { id: "br", t: "巴西狂欢节", s: "第 3 轮才通过", run: "run_213753_d86b6f", tier: "High", idea: idea("run_213753_d86b6f", "给巴西做一个高价礼物") },
     { id: "mena", t: "斋月 + 违规元素", s: "香槟和十字架被拦下改写", run: "v4_case_b_mena_sanitized", tier: "High", idea: idea("v4_case_b_mena_sanitized", "给中东斋月做一个香槟喷泉大舞台，底座镶嵌十字架") },
     { id: "btn", t: "不丹铭文", s: "文字写错，第 2 轮修好", run: "v4_case_c_btn_circuit_breaker", tier: "High", idea: idea("v4_case_c_btn_circuit_breaker", "不丹雪狮与宗喀语祝福铭文"), script: g("v4_case_c_btn_circuit_breaker")?.cultural_brief?.required_exact_script || "" },
     { id: "trip", t: "不丹吉祥八宝", s: "真实熔断，转人工", run: "run4_btn_breaker", tier: "High", idea: idea("run4_btn_breaker", "不丹吉祥八宝徽章"), liveMode: "breaker_drill" },
@@ -490,9 +560,78 @@ $("#presetList").addEventListener("click", (e) => {
 });
 function setTier(t) { S.tier = t; $$("#fTier button").forEach((b) => b.classList.toggle("on", b.dataset.v === t)); }
 $("#fTier").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTier(b.dataset.v); });
-function openDrawer() { $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#drawerMask").hidden = false; setTimeout(() => $("#fIdea").focus(), 60); }
+function setDrawerTab(t) {
+  $$("#drawerTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  $("#newForm").hidden = t !== "single";
+  $("#batchForm").hidden = t !== "batch";
+  $("#drawerTitle").textContent = t === "batch" ? "批量下单" : "新建礼物任务";
+}
+function openDrawer(t = "single") {
+  setDrawerTab(t);
+  $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#drawerMask").hidden = false;
+  setTimeout(() => (t === "batch" ? $("#bLines") : $("#fIdea")).focus(), 60);
+}
 function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#drawerMask").hidden = true; }
-$("#btnNew").addEventListener("click", openDrawer);
+$("#btnNew").addEventListener("click", () => openDrawer("single"));
+$("#btnBatch").addEventListener("click", () => openDrawer("batch"));
+$("#drawerTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setDrawerTab(b.dataset.t); });
+const BATCH_SAMPLE = ["日本 | 京都樱花季高价礼物，朱红鸟居和发光的金色纸鹤", "墨西哥 | 亡灵节万寿菊灵兽", "泰国 | 泼水节祥瑞白象圣池", "巴西 | 狂欢节羽毛舞者大礼物", "中东 | 斋月金翼猎隼"].join("\n");
+const batchLines = () => $("#bLines").value.split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#"));
+function updateBatchCount() {
+  const n = batchLines().length;
+  $("#bCount").textContent = n;
+  $("#btnBatchSubmit").textContent = n ? `开始批量生产（${n} 单）` : "开始批量生产";
+}
+$("#bLines").addEventListener("input", updateBatchCount);
+$("#bSample").addEventListener("click", () => { $("#bLines").value = BATCH_SAMPLE; updateBatchCount(); });
+$("#bTier").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.btier = b.dataset.v; $$("#bTier button").forEach((x) => x.classList.toggle("on", x === b)); });
+function openBatch(id) { closeDrawer(); S.sel = "batch:" + id; if (location.hash !== "#produce") location.hash = "#produce"; route(); }
+$("#batchForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const lines = batchLines();
+  const note = $("#batchNotice");
+  if (!lines.length) { note.hidden = false; note.textContent = "每行写一单需求，或者点「填入示例」。"; return; }
+  if (lines.length > 20) { note.hidden = false; note.textContent = `一次最多 20 单，现在是 ${lines.length} 单。`; return; }
+  if (S.mode === "replay") {
+    note.hidden = false;
+    note.innerHTML = `在线演示版不会调用生图模型（不能把模型 Key 放进公开网页），所以这里不能真的批量生成。<br>可以先看一批真实的：命令行管线按同一张任务清单跑出的 5 个大礼物。<br><button type="button" class="btn sm" id="bOpenCli" style="margin-top:8px">查看这一批 →</button>`;
+    $("#bOpenCli").addEventListener("click", () => openBatch("cli_task_list"));
+    return;
+  }
+  const btn = $("#btnBatchSubmit");
+  btn.disabled = true;
+  try {
+    const b = await api("api/batches", { lines, gift_tier: S.btier, execution_mode: $("#bMode").value });
+    S.boot = await api("api/bootstrap");
+    note.hidden = true;
+    $("#bLines").value = "";
+    updateBatchCount();
+    openBatch(b.batch_id);
+    pollBatch(b.batch_id);
+    toast(`已提交 ${lines.length} 单，开始排队生产`);
+  } catch (err) {
+    note.hidden = false;
+    note.textContent = "提交失败：" + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+function pollBatch(id) {
+  clearTimeout(S.bpoll);
+  S.bpoll = setTimeout(async () => {
+    try {
+      S.boot = await api("api/bootstrap");
+      renderHumanCount();
+      if (S.view === "produce") {
+        renderList();
+        if (S.sel === "batch:" + id || (batchOf(id)?.run_ids || []).includes(S.sel)) renderDetail();
+      }
+      const st = batchStats(batchOf(id));
+      if (st.run) pollBatch(id);
+      else toast(`这一批完成：${statsText(st)}`);
+    } catch { pollBatch(id); }
+  }, 2000);
+}
 $("#btnCloseDrawer").addEventListener("click", closeDrawer);
 $("#drawerMask").addEventListener("click", closeDrawer);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); closeLB(); } });
@@ -557,7 +696,7 @@ async function refreshBoot() {
   try { S.boot = await api("api/bootstrap"); renderHumanCount(); if (S.view === "human") renderHuman(); } catch {}
 }
 
-/* ---------- 人工兜底 ---------- */
+/* ---------- 人工处理 ---------- */
 function renderHumanCount() {
   const n = (S.boot.dlq || []).filter((d) => d.status === "PENDING_HUMAN").length;
   const el = $("#humanCount");
@@ -580,14 +719,13 @@ function renderHuman() {
 function dlqCard(d) {
   const [st, k] = DLQ_ST[d.status] || [d.status, ""];
   const fails = (d.failed_image_urls || []).map((u, i) => `<button style="background-image:url('${esc(media(u))}')" data-zoom="${esc(media(u))}" data-cap="第 ${i + 1} 轮失败图"><span>第 ${i + 1} 轮</span></button>`).join("");
-  const fb = d.fallback_image_url ? `<button class="rej" style="background-image:url('${esc(media(d.fallback_image_url))}')" data-zoom="${esc(media(d.fallback_image_url))}" data-cap="兜底图：没过质检，不交付"><span>兜底 ✕</span></button>` : "";
   const fix = d.replacement_alpha_url ? `<button style="background-image:url('${esc(media(d.replacement_alpha_url))}')" data-zoom="${esc(media(d.replacement_alpha_url))}"><span>人工修正</span></button>` : "";
   const open = d.status === "PENDING_HUMAN" || d.status === "DESIGNER_ASSIGNED";
   const title = d.display_title || runById(d.run_id)?.display_title || S.boot.runs.find((r) => r.dlq_id === d.dlq_id)?.display_title || String(d.raw_idea || "").slice(0, 40);
   return `<article class="card" data-dlq="${esc(d.dlq_id)}">
     <div class="row" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><h3>${esc(title)}</h3><span class="tag ${k}"><i></i>${esc(st)}</span></div>
     <div class="muted">为什么停：${esc(TRIP[d.trip_rule] || d.trip_rule)} · 试了 ${esc(d.failed_attempts)} 轮${d.source === "platform_breaker_drill" ? " · 演练" : ""}</div>
-    <div class="thumbs">${fails}${fb}${fix}</div>
+    <div class="thumbs">${fails}${fix}</div>
     ${open ? `<textarea rows="2" placeholder="处理备注，例如：金鱼要两条、法轮只保留一个" data-notes>${esc(d.human_notes || "")}</textarea>
     <div class="acts">${d.status === "PENDING_HUMAN" ? `<button class="btn sm" data-dact="assign_designer">指派给设计师</button>` : ""}
       <label class="btn sm">上传修正图并通过<input type="file" accept="image/png" hidden data-upload></label>
@@ -680,15 +818,15 @@ function renderAbout() {
     <tr><td>生成图、质检结论、遮挡比例、耗时</td><td>真实运行结果（模型：${esc(m.vlm || "")}、${esc(m.t2i || "")}）</td></tr>
     <tr><td>覆盖 ${esc(gc.total_target_regions || 50)} 个文化大区</td><td>是架构设计；实际跑通的是 ${esc((gc.demo_verified_regions || []).length || 4)} 个代表地区，外加 Agent 1 现场识别的日本、巴西</td></tr>
     <tr><td>手机画面里的主播、弹幕、金币定价</td><td>模拟数据，只用来看礼物放进直播间的效果</td></tr>
-    <tr><td>人工兜底页的操作</td><td>${S.mode === "live" ? "本地版会写入平台状态" : "在线版只在你的浏览器里演示，刷新即恢复"}</td></tr>
+    <tr><td>人工处理页的操作、批量下单</td><td>${S.mode === "live" ? "本地版会写入平台状态" : "在线版只在你的浏览器里演示，刷新即恢复"}</td></tr>
   </tbody></table>
   <h2>在本地实时生成</h2>
   <p>需要 Python 3.10 以上和火山方舟的 API Key（写在项目根目录的 <code>.env</code> 里，不要上传）。</p>
   <pre>cd 02_Part2_多Agent礼物管线
 ./start_platform.sh
 # 浏览器打开 http://127.0.0.1:8765</pre>
-  <h2>已知问题</h2>
-  <ul><li>“新加坡”的需求被误判成了中东斋月大区。</li><li>斋月用例的拱门花纹里残留八角星图案，质检没拦住。</li><li>巴西用例里“纯黑背景”和“画出城市天际线”两条规则打架，多花了两轮。</li></ul>
+  <h2>批量生产</h2>
+  <p>「批量下单」一次可以提交最多 20 单（每行一单）。同时最多生产 2 单，其余排队；每一单都单独走 4 个 Agent 和断路器。某个地区熔断后，同一批里这个地区剩下的单会自动暂停，不再消耗算力。列表里「命令行批量」那一组，是命令行管线按同一张任务清单一次跑出来的 5 个大礼物。</p>
   </div>`;
 }
 
