@@ -9,7 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const S = { mode: null, boot: null, sel: null, filter: "all", view: "produce", replay: null, poll: null, preset: null, tier: "High", btier: "High", zone: true };
+const S = { mode: null, boot: null, sel: null, filter: "all", view: "produce", replay: null, poll: null, preset: null, tier: "High", btier: "High", zone: true, open: new Set(), openFor: null };
 
 /* ---------- 文案：把内部代码翻译成人话 ---------- */
 const ERR = {
@@ -126,7 +126,7 @@ async function boot() {
     pill.textContent = "在线演示 · 真实记录回放";
     const b = $("#modeBanner");
     b.hidden = false;
-    b.innerHTML = `这是在线演示版：列表里都是<b>真实跑过的记录</b>，可以回放每一步。为了不把模型 API Key 放到公开网页上，这里不会实时生成新图；本地运行平台即可实时生成（见「怎么运作」）。`;
+    b.innerHTML = `在线演示版：列表里是<b>真实跑过的记录</b>，可以回放；这里不实时生成新图（本地运行平台才会调用模型，见「怎么运作」）。`;
     $("#modeField").hidden = true;
     $("#bModeField").hidden = true;
   }
@@ -255,7 +255,14 @@ function stepsHTML(r, upto) {
 }
 $("#detail").addEventListener("click", (e) => {
   const j = e.target.closest("[data-jump]");
-  if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (j) {
+    e.preventDefault();
+    const id = j.dataset.jump === "s-agent3" ? "s-agent2" : j.dataset.jump;
+    const el = document.getElementById(id);
+    if (el && el.tagName === "DETAILS") { el.open = true; S.open.add(id); }
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   const z = e.target.closest("[data-zoom]");
   if (z) { openLB(z.dataset.zoom, z.dataset.cap || ""); return; }
   const act = e.target.closest("[data-act]");
@@ -267,6 +274,12 @@ $("#detail").addEventListener("click", (e) => {
   if (act.dataset.act === "skip") finishReplay();
   if (act.dataset.act === "json") downloadJSON(r);
 });
+
+$("#detail").addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!d.classList || !d.classList.contains("fold")) return;
+  if (d.open) S.open.add(d.id); else S.open.delete(d.id);
+}, true);
 
 function renderBatch(id) {
   const b = batchOf(id);
@@ -317,14 +330,52 @@ function renderDetail() {
       ${r.execution_mode === "breaker_drill" ? `<span class="tag warn">演练</span>` : ""}
     </div></div>
     <div class="d-actions">${!running && !rp ? `<button class="btn" data-act="replay">▶ 回放生产过程</button>` : ""}</div></div>`;
-  if (r.history_note) h += `<div class="note">${esc(r.history_note)}</div>`;
   if (r.human_revision_feedback) h += `<div class="note info">这是在上一版基础上按人工意见修改的第 ${esc(r.revision_number)} 版。修改意见：${esc(r.human_revision_feedback)}</div>`;
 
   if (rp) { box.innerHTML = h + stepsHTML(r, rp.cur) + progressHTML(r, rp); return; }
-  h += stepsHTML(r, running ? { node: r.stage } : null);
-  if (running) h += liveProgressHTML(r);
+  if (S.openFor !== r.run_id) { S.open = new Set(); S.openFor = r.run_id; }
+  S.allOpen = running; // while a run is in progress every step stays open
+  if (!running) h += resultHTML(r);
+  if (running) h += stepsHTML(r, { node: r.stage }) + liveProgressHTML(r);
+  else h += `<div class="proc-h"><b>生产过程</b><span>4 步都已折叠，点开任意一步看细节</span></div>`;
   h += secA1(r) + secTries(r) + secBreaker(r) + secDeliver(r);
   box.innerHTML = h;
+}
+
+/* 结果卡：先给结论和成品，过程细节折叠在下面 */
+function resultHTML(r) {
+  const v = verdict(r);
+  const at = r.attempts || [];
+  const fb = r.final_bundle;
+  const ok = fb && v.k !== "bad";
+  const last = at.slice(-1)[0];
+  const img = ok ? media(fb.alpha_url) : last ? tryImg(last) : "";
+  const sz = last?.quality_report?.safe_zone_audit || {};
+  const cb = r.circuit_breaker || {};
+  const fails = at.filter((a) => a.quality_report?.decision === "FAIL").length;
+  let say = r.history_note || "";
+  if (!say) {
+    if (ok) say = fails ? `前 ${fails} 轮没过质检，带着修改意见重试后通过，已打包成透明素材和 48px 图标。` : "第 1 轮就通过质检，已打包成透明素材和 48px 图标。";
+    else if (r.status === "held") say = "这个地区已经熔断，这一单没有开始生产，也没有消耗算力。";
+    else if (cb.tripped) say = `断路器停止重试（${TRIP[cb.trip_rule] || cb.trip_rule}），这一单不自动交付，已转人工。`;
+  }
+  const facts = ok
+    ? [[pct(sz.pk_face_opaque_intrusion), "主播脸部被挡"], [pct(sz.top_host_ui_intrusion), "顶部信息栏被挡"], [pct(sz.scene_height_ratio ?? fb.viewport_9x16_anchor?.height_ratio), "礼物占屏幕高度"]]
+    : [[String(at.length || 0), "生成轮数"], [r.total_elapsed_sec ? sec(r.total_elapsed_sec) : "—", "总用时"], [cb.tripped ? "已熔断" : "—", "断路器"]];
+  return `<div class="result ${ok ? "ok" : v.k}">
+    ${img ? `<button class="r-img ${ok ? "alpha" : ""}" style="background-image:url('${esc(img)}')" data-zoom="${esc(img)}" data-cap="${ok ? "交付的透明底礼物" : "最后一轮生成图（未交付）"}" aria-label="放大成品图">${ok ? "" : `<span class="stamp">未交付</span>`}</button>` : ""}
+    <div class="r-body">
+      <div class="r-k">${ok ? "结果 · 已交付" : r.status === "held" ? "结果 · 暂停" : "结果 · 转人工"}</div>
+      <p class="r-say">${esc(say)}</p>
+      <div class="r-facts">${facts.map(([n, t]) => `<div><b class="num">${esc(n)}</b><span>${esc(t)}</span></div>`).join("")}</div>
+      <div class="r-act">${ok ? `<button class="btn sm" data-jump="s-agent4">看 9:16 手机验收 →</button>` : `<button class="btn sm dark" data-act="tohuman">去人工处理 →</button>`}</div>
+    </div></div>`;
+}
+
+/* 折叠的一节：标题行上写一句摘要，点开才看细节 */
+function fold(id, title, who, sum, body) {
+  const open = S.allOpen || S.open.has(id);
+  return `<details class="sec fold" id="${id}"${open ? " open" : ""}><summary class="sec-h"><h2>${title}</h2><span class="sum">${esc(sum)}</span><span class="who">${esc(who)}</span><span class="chev" aria-hidden="true"></span></summary>${body}</details>`;
 }
 
 function rawJSON(label, obj) {
@@ -337,7 +388,8 @@ function secA1(r) {
   if (!b) return "";
   const pal = b.color_palette || {};
   const sw = ["primary", "secondary", "accent"].filter((k) => pal[k]).map((k) => `<span class="sw"><i style="background:${esc(pal[k])}"></i>${esc(pal[k])}</span>`).join("");
-  return `<section class="sec" id="s-agent1"><div class="sec-h"><h2>① 读懂需求</h2><span class="who">Agent 1 · 文化策划 · 输出：文化简报 JSON</span></div>
+  const sumA1 = `${b.region_name || ""} · 可用元素 ${(b.motif_whitelist || []).length} 个 · 禁用 ${(b.forbidden_motifs || []).length} 个`;
+  return fold("s-agent1", "① 读懂需求", "Agent 1 · 文化策划", sumA1, `
   <div class="io"><div class="box"><h4>输入：运营写的需求</h4><div class="quote">“${esc(String(r.raw_idea || b.raw_idea || "").split(" | ")[0])}”</div></div>
   <div class="box"><h4>输出：给 Agent 2 的文化简报</h4><dl class="kv">
     <dt>地区</dt><dd>${esc(b.region_name || "")}${b.country_or_locale ? `（${esc(b.country_or_locale)}）` : ""}</dd>
@@ -346,7 +398,7 @@ function secA1(r) {
     <dt>不能出现</dt><dd><div class="pills">${(b.forbidden_motifs || []).map((m) => `<span class="pill no">${esc(m)}</span>`).join("")}</div></dd>
     ${sw ? `<dt>配色</dt><dd>${sw}</dd>` : ""}
     ${b.required_exact_script ? `<dt>必须准确的文字</dt><dd>${esc(b.required_exact_script)}</dd>` : ""}
-  </dl></div></div>${rawJSON("查看完整文化简报 JSON", b)}</section>`;
+  </dl></div></div>${rawJSON("查看完整文化简报 JSON", b)}`);
 }
 
 function secTries(r) {
@@ -368,15 +420,21 @@ function secTries(r) {
         <div class="row"><b>第 ${esc(a.attempt_index)} 轮</b><span class="tag ${pass ? "ok" : "bad"}"><i></i>${pass ? "质检通过" : "没通过"}</span></div>
         ${ic.length ? `<div class="fix redline"><h5>Agent 2 拦下并改写</h5><ul>${ic.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${!pass ? `<div><h5>问题</h5>${esc(errText(q.error_code))}</div>` : ""}
+        <div class="row"><span class="muted num">生图 ${esc(sec(t))}</span></div>
+        <details class="raw more-d"><summary>质检细节和修改意见</summary>
         ${defects.length ? `<div><h5>质检看到的</h5><ul>${defects.slice(0, 3).map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>` : ""}
         ${ocr && ocr.ocr_text ? `<div><h5>文字核对</h5>${esc(ocr.ocr_text)}</div>` : ""}
         ${!pass && vl.repair_instruction ? `<div class="fix"><h5>带给下一轮的修改意见</h5>${esc(vl.repair_instruction)}</div>` : ""}
-        <div class="row"><span class="muted num">生图 ${esc(sec(t))}</span></div>
+        ${!defects.length && !(ocr && ocr.ocr_text) && !(!pass && vl.repair_instruction) ? `<div class="muted">没有额外问题。</div>` : ""}
+        </details>
         ${rawJSON("生图指令 JSON（Agent 2 输出）", rc)}${rawJSON("质检报告 JSON（Agent 3 输出）", q)}
       </div></article>`;
   }).join("");
-  return `<section class="sec" id="s-agent2"><div class="sec-h"><h2>② 生成和质检</h2><span class="who">Agent 2 写指令并出图 → Agent 3 用 AI 看图、用程序量像素</span></div>
-    <div class="tries" id="s-agent3">${cards}</div></section>`;
+  const nf = at.filter((a) => a.quality_report?.decision !== "PASS").length;
+  const nic = at.some((a) => (a.render_command?.violation_intercepted || []).length);
+  const sumT = `${at.length} 轮，${nf ? `${nf} 次没过` : "全部通过"}${nic ? "；拦下了违规元素" : ""}`;
+  return fold("s-agent2", "② 生成和质检", "Agent 2 写指令并出图 → Agent 3 看图、量像素", sumT, `
+    <div class="tries">${cards}</div>`);
 }
 
 function secBreaker(r) {
@@ -393,29 +451,30 @@ function secBreaker(r) {
     else { t = `没过，带着修改意见再试（${a.attempt_index}/3）`; k = "warn"; }
     return `<li><span class="n">第 ${esc(a.attempt_index)} 轮后</span><span class="tag ${k}"><i></i>${esc(t)}</span></li>`;
   }).join("");
-  return `<section class="sec" id="s-breaker"><div class="sec-h"><h2>③ 断路器：不让 AI 空转</h2><span class="who">每轮质检后判断：继续重试，还是停下来交给人</span></div>
+  const sumB = cb.tripped ? `熔断：${TRIP[cb.trip_rule] || cb.trip_rule}` : "没有触发熔断";
+  return fold("s-breaker", "③ 断路器", "每轮质检后判断：继续重试，还是停下来交给人", sumB, `
     <div class="rules">${RULES.map((x) => `<div class="rule ${hit === x.n ? "hit" : ""}"><b>${x.n}. ${esc(x.t)}</b>${esc(x.d)}</div>`).join("")}</div>
     <ul class="timeline">${tl}</ul>
-    ${cb.tripped && cb.reason ? `<div class="note" style="margin-top:12px">${esc(cb.reason)}</div>` : ""}</section>`;
+    ${cb.tripped && cb.reason ? `<div class="note" style="margin-top:12px">${esc(cb.reason)}</div>` : ""}`);
 }
 
 function secDeliver(r) {
   const fb = r.final_bundle;
   const v = verdict(r);
   if (!fb || v.k === "bad") {
-    if (r.status === "held") return `<section class="sec" id="s-agent4"><div class="sec-h"><h2>④ 交付</h2><span class="who">这一单暂停了</span></div>
+    if (r.status === "held") return fold("s-agent4", "④ 交付", "", "这一单暂停了", `
       <div class="no-deliver one"><div><p>这一单所在的地区已经熔断，所以它<b>没有开始生产</b>，也没有消耗算力。</p>
       <p>等这个地区补齐数据、试跑 1 单通过后，再重新提交即可。</p>
-      <button class="btn dark" data-act="tohuman">去看地区状态 →</button></div></div></section>`;
+      <button class="btn dark" data-act="tohuman">去看地区状态 →</button></div></div>`);
     if (!r.attempts?.length) return "";
     const lastImg = tryImg(r.attempts.slice(-1)[0]);
-    return `<section class="sec" id="s-agent4"><div class="sec-h"><h2>④ 交付</h2><span class="who">这一单没有自动交付</span></div>
+    return fold("s-agent4", "④ 交付", "", "没有自动交付，已转人工", `
       <div class="no-deliver">${lastImg ? `<div class="rejected"><img src="${esc(lastImg)}" alt="最后一轮生成图"><div class="stamp">最后一轮没过质检 · 不交付</div></div>` : "<div></div>"}
       <div><p>断路器停下后，这一单<b>不会自动交付任何图</b>，直接转给人：</p>
       <ol class="mini-steps"><li>设计师接手这一单，修图或重做；失败的图和每一轮的问题一起交过去。</li>
       <li>系统自动记录这个地区缺什么数据（模型反复画不对的东西）。</li>
       <li>补齐数据、微调模型后试跑 1 单，通过才恢复这个地区的自动生产。</li></ol>
-      <button class="btn dark" data-act="tohuman">去人工处理 →</button></div></div></section>`;
+      <button class="btn dark" data-act="tohuman">去人工处理 →</button></div></div>`);
   }
   const last = (r.attempts || []).slice(-1)[0] || {};
   const sz = last.quality_report?.safe_zone_audit || {};
@@ -426,7 +485,8 @@ function secDeliver(r) {
   const chats = (r.chat_samples || []).slice(0, 3);
   const dl = (u, t) => (u ? `<a class="btn sm" href="${esc(media(u))}" ${S.mode === "live" ? "" : "download"} target="_blank" rel="noopener">${esc(t)}</a>` : "");
   const host = `<svg viewBox="0 0 100 80" aria-hidden="true"><circle cx="50" cy="30" r="18" fill="#fff"/><path d="M14 80c4-22 20-32 36-32s32 10 36 32z" fill="#fff"/></svg>`;
-  return `<section class="sec" id="s-agent4"><div class="sec-h"><h2>④ 打包交付</h2><span class="who">Agent 4 · 抠成透明底、顶部渐隐，另做一个 48px 托盘图标</span></div>
+  const sumD = `9:16 验收：脸部被挡 ${pct(sz.pk_face_opaque_intrusion)} · 顶部被挡 ${pct(sz.top_host_ui_intrusion)}；透明素材 + 48px 图标`;
+  return fold("s-agent4", "④ 打包交付", "Agent 4 · 抠图、顶部渐隐、48px 托盘图标", sumD, `
   <div class="deliver"><div>
     <div class="phone" aria-label="9:16 直播间模拟画面">
       <div class="ui-top"><span class="av"></span><span>主播昵称</span><span class="live">LIVE</span></div>
@@ -456,7 +516,7 @@ function secDeliver(r) {
     <div class="dl">${dl(fb.alpha_url, "透明底礼物 PNG")}${dl(fb.raw_url, "原图")}${dl(fb.panel_icon_48_url, "48px 图标")}${dl(fb.panel_icon_url, "图标透明大图")}
       <button class="btn sm" data-act="json">全过程记录 JSON</button></div>
     <p class="muted" style="margin-top:12px">遮挡比例是程序逐像素量出来的；手机里的主播、弹幕和金币定价是模拟画面。</p>
-  </div></div></section>`;
+  </div></div>`);
 }
 function downloadJSON(r) {
   const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
@@ -515,7 +575,7 @@ async function tickReplay() {
   rp.timer = setTimeout(tickReplay, matchMedia("(prefers-reduced-motion:reduce)").matches ? 150 : s.d);
 }
 function stopReplay() { if (S.replay) clearTimeout(S.replay.timer); S.replay = null; }
-function finishReplay() { stopReplay(); renderDetail(); toast("回放结束，下面是每一步的完整结果"); }
+function finishReplay() { stopReplay(); renderDetail(); toast("回放结束：上面是结果，生产过程的每一步可以点开看"); }
 function progressHTML(r, rp) {
   const lastImg = [...rp.shown].reverse().find((s) => s.img)?.img;
   return `<div class="prog"><div class="prog-h"><b>正在回放真实运行记录</b><button class="btn sm" data-act="skip">跳到结果</button></div>
