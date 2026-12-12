@@ -1,6 +1,6 @@
 /* 礼物素材生产台 · 前端
  * 两种模式，同一套界面：
- *   live   —— 由 server.py 提供（本地或在线实时版），读写 api/*，可真实调用火山方舟生成
+ *   live   —— 本地运行 server.py 时，读写 api/*，可真实调用火山方舟生成
  *   replay —— 静态托管（GitHub Pages 等）时，读取 data/bootstrap.json，回放真实运行记录
  */
 {
@@ -99,10 +99,6 @@ async function api(path, body) {
   return j;
 }
 const runById = (id) => S.boot.runs.find((r) => r.run_id === id);
-/* 在线实时版地址：模型 Key 只存在这台服务器的环境变量里，网页和代码里都没有 */
-const LIVE_URL = "https://gift-pipeline-live.onrender.com/";
-const liveLink = () => `<a href="${LIVE_URL}" target="_blank" rel="noopener">${LIVE_URL.replace(/^https:\/\//, "").replace(/\/$/, "")}</a>`;
-const isLocalHost = () => /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname);
 
 /* ---------- 启动 ---------- */
 async function boot() {
@@ -125,18 +121,12 @@ async function boot() {
   const pill = $("#modePill");
   pill.className = "mode " + S.mode;
   if (S.mode === "live") {
-    const where = isLocalHost() ? "本地" : "在线";
-    pill.textContent = S.boot.models?.ark_configured ? `${where} · 可实时生成` : `${where} · 未配置模型 Key`;
-    if (!isLocalHost()) {
-      const b = $("#modeBanner");
-      b.hidden = false;
-      b.innerHTML = `这是<b>实时版</b>：点「+ 新建礼物」或「批量下单」会真实调用火山方舟模型生成，每单大约 1～5 分钟，可以看着 4 个 Agent 一步步跑完。列表里已有的是之前真实跑过的记录。`;
-    }
+    pill.textContent = S.boot.models?.ark_configured ? "本地 · 可实时生成" : "本地 · 未配置模型 Key";
   } else {
-    pill.textContent = "回放备用版 · 真实记录";
+    pill.textContent = "在线演示 · 真实记录回放";
     const b = $("#modeBanner");
     b.hidden = false;
-    b.innerHTML = `这是回放备用版：列表里都是<b>真实跑过的记录</b>，可以回放每一步，但不会生成新图。<b>想现场下单生成，请打开实时版：</b>${liveLink()}（免费服务器闲置后会休眠，第一次打开约需 1 分钟）。`;
+    b.innerHTML = `这是在线演示版：列表里都是<b>真实跑过的记录</b>，可以回放每一步。为了不把模型 API Key 放到公开网页上，这里不会实时生成新图；本地运行平台即可实时生成（见「怎么运作」）。`;
     $("#modeField").hidden = true;
     $("#bModeField").hidden = true;
   }
@@ -604,7 +594,7 @@ $("#batchForm").addEventListener("submit", async (e) => {
   if (lines.length > 20) { note.hidden = false; note.textContent = `一次最多 20 单，现在是 ${lines.length} 单。`; return; }
   if (S.mode === "replay") {
     note.hidden = false;
-    note.innerHTML = `回放备用版不调用模型，不能真的批量生成；请到实时版下单：${liveLink()}<br>也可以先看一批真实的：命令行管线按同一张任务清单跑出的 5 个大礼物。<br><button type="button" class="btn sm" id="bOpenCli" style="margin-top:8px">查看这一批 →</button>`;
+    note.innerHTML = `在线演示版不会调用生图模型（不能把模型 Key 放进公开网页），所以这里不能真的批量生成。<br>可以先看一批真实的：命令行管线按同一张任务清单跑出的 5 个大礼物。<br><button type="button" class="btn sm" id="bOpenCli" style="margin-top:8px">查看这一批 →</button>`;
     $("#bOpenCli").addEventListener("click", () => openBatch("cli_task_list"));
     return;
   }
@@ -659,7 +649,7 @@ $("#newForm").addEventListener("submit", async (e) => {
       return;
     }
     note.hidden = false;
-    note.innerHTML = `回放备用版不调用模型。可以从上面选一个例子回放它的真实记录；想现场生成新礼物，请打开实时版：${liveLink()}`;
+    note.innerHTML = "在线演示版不会调用生图模型（不能把模型 Key 放进公开网页）。请从上面选一个例子回放它的真实记录；想实时生成新礼物，请在本地运行平台，方法见「怎么运作」。";
     return;
   }
   const btn = $("#btnSubmit");
@@ -828,11 +818,10 @@ function renderAbout() {
     <tr><td>生成图、质检结论、遮挡比例、耗时</td><td>真实运行结果（模型：${esc(m.vlm || "")}、${esc(m.t2i || "")}）</td></tr>
     <tr><td>覆盖 ${esc(gc.total_target_regions || 50)} 个文化大区</td><td>是架构设计；实际跑通的是 ${esc((gc.demo_verified_regions || []).length || 4)} 个代表地区，外加 Agent 1 现场识别的日本、巴西</td></tr>
     <tr><td>手机画面里的主播、弹幕、金币定价</td><td>模拟数据，只用来看礼物放进直播间的效果</td></tr>
-    <tr><td>人工处理页的操作、批量下单</td><td>${S.mode === "live" ? (isLocalHost() ? "本地版会写入平台状态" : "实时版会写入平台状态；服务器重启后恢复成初始记录") : "回放版只在你的浏览器里演示，刷新即恢复"}</td></tr>
+    <tr><td>人工处理页的操作、批量下单</td><td>${S.mode === "live" ? "本地版会写入平台状态" : "在线版只在你的浏览器里演示，刷新即恢复"}</td></tr>
   </tbody></table>
-  <h2>实时生成</h2>
-  <p>在线实时版：${liveLink()}，打开就能下单，后台真实调用火山方舟的模型。模型 API Key 只保存在服务器的环境变量里，网页和代码仓库里都没有。免费服务器闲置一段时间会休眠，第一次打开需要等约 1 分钟。</p>
-  <p>也可以在本地运行：需要 Python 3.10 以上和火山方舟的 API Key（写在项目根目录的 <code>.env</code> 里，不要上传）。</p>
+  <h2>在本地实时生成</h2>
+  <p>需要 Python 3.10 以上和火山方舟的 API Key（写在项目根目录的 <code>.env</code> 里，不要上传）。</p>
   <pre>cd 02_Part2_多Agent礼物管线
 ./start_platform.sh
 # 浏览器打开 http://127.0.0.1:8765</pre>
